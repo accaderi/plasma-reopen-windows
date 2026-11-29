@@ -332,7 +332,8 @@ plasma-reopen-windows profile list
   each tell the desktop about one video only, the one started last (Firefox:
   only one that makes sound), so that is the one saved. Other videos that start
   by themselves after a restore or profile load are paused instead of playing
-  out loud (settings `pause_unknown_videos`, `video_watch`); if several start at the same
+  out loud (settings `pause_unknown_videos`, `video_watch`), and so is a
+  player without a title, most likely an ad before a video; if several start at the same
   moment (several windows with a video in front), only one of them can be
   paused, as the browser shows just one.
 - If an app started by a profile brings back fewer windows than it had (for
@@ -520,7 +521,10 @@ own window instead.
 The sound output that comes back is the one in use when the windows were
 saved: a monitor by its name, Bluetooth and the laptop by their device name.
 If it is not there (a monitor unplugged, a speaker off), the sound stays
-where it is.
+where it is. When the output in use is only standing in for the one
+you chose (after a restart a monitor's output can come back under another
+port number, and the sound system then falls back to the laptop speaker),
+the one you chose is saved, not the stand-in.
 
 ## Settings
 

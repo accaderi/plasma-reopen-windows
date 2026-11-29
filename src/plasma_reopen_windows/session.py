@@ -10,7 +10,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from .apps import CLOSE_TIMEOUT, FIREFOX, ORDER, close_only_apps, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, wait_closed
 from .browsers import BROWSER_APPS, CHROME_DIRS, bring_tab_to_front, live_tabs, match_titles, session_windows, tab_overlap, window_tabs, window_title
-from .audio import default_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
+from .audio import chosen_sink, default_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
 from .config import CFG, STATE, STATE_DIR, log, notify, progress, seconds, setting
 from .kwin import JS_PLACE, JS_RAISE, KWin
 from .media import Media, Unknown, mpris_players, similar, watch_later
@@ -49,7 +49,7 @@ def snapshot(kw, only=None):
     from .reopen import details
     ff = {app: sorted({d for w in ws for d in firefox_profiles(w["pid"])}) for app, ws in apps.items() if app in FIREFOX}
     return {"snap": snap, "wins": wins, "apps": apps, "konsole": konsole, "busy": busy,
-            "media": media, "files": files, "sound": default_sink(), "details": details(kw.bus, wins, files),
+            "media": media, "files": files, "sound": chosen_sink(), "details": details(kw.bus, wins, files),
             "tabs": window_tabs(kw.bus, apps, ff)}
 
 

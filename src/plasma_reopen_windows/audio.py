@@ -1,10 +1,15 @@
 """plasma-reopen-windows: sound outputs (PipeWire/WirePlumber)."""
 
 import json
+import os
 import re
 import subprocess
 import time
-from .config import log
+from .config import STATE_DIR, log
+
+# the output last chosen (by you, or put back by this tool): saved instead of
+# a fallback the sound system picked because the chosen one was not there
+CHOSEN = os.path.join(STATE_DIR, "sound-chosen.json")
 
 
 def sinks():
@@ -72,6 +77,46 @@ def default_sink():
     return next((s for s in sinks() if m and s["name"] == m.group(1)), None)
 
 
+def configured_sink_name():
+    """The output chosen as default (WirePlumber's "configured" default). The
+    current default differs from it when that output is not there: a monitor
+    still asleep, or one that came back on another port number."""
+    try:
+        r = subprocess.run(["pw-metadata", "0", "default.configured.audio.sink"], capture_output=True, text=True,
+                           timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"key:'default\.configured\.audio\.sink' value:'\{\s*\"name\"\s*:\s*\"([^\"]+)\"", r.stdout)
+    return m.group(1) if m else None
+
+
+def chosen_sink():
+    """The sound output to save: the current one when it is the chosen one,
+    else the one chosen last (measured 2026-11-27: after a restart the LG's
+    output came on another port, the sound system fell back to the laptop
+    speaker, and the speaker was saved and selected at the next restore)."""
+    cur = default_sink()
+    conf = configured_sink_name()
+    if cur and (conf is None or conf == cur["name"]):
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            with open(CHOSEN, "w") as f:
+                json.dump(cur, f)
+        except OSError:
+            pass
+        return cur
+    try:
+        with open(CHOSEN) as f:
+            chosen = json.load(f)
+    except (OSError, ValueError):
+        return cur
+    if cur and chosen.get("name") != cur["name"]:
+        log("sound output: %s is only standing in for %s, which is not there now; %s is saved" % (
+            cur["description"] or cur["name"], chosen.get("description") or chosen.get("name"),
+            chosen.get("description") or chosen.get("name")))
+    return chosen
+
+
 def set_sound_output(saved, final=False):
     """Select the saved output again. Monitors (HDMI/DisplayPort) are found by
     the monitor's name: their port numbers can change between boots."""
@@ -99,4 +144,9 @@ def set_sound_output(saved, final=False):
     else:
         subprocess.run(["wpctl", "set-default", str(target["id"])], check=False)
         log("sound output: %s selected again" % (target["description"] or target["name"]))
+    try:
+        with open(CHOSEN, "w") as f:
+            json.dump(target, f)
+    except OSError:
+        pass
     return True

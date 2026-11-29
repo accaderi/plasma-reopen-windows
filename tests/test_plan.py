@@ -210,6 +210,19 @@ class TestUnknownVideos(unittest.TestCase):
         self.assertEqual(paused, ["chrome2"])          # not the music that played before, not the saved video
         self.assertEqual(u.paused, ["Other video - YouTube"])
 
+    def test_untitled_player_paused(self):
+        """An ad before a saved video has no title (measured 2026-11-29: it
+        played out loud for about a minute)."""
+        from plasma_reopen_windows import media
+        bus = mock.Mock()
+        with mock.patch.object(media, "mpris_players", side_effect=[[], [
+                {"bus": "chrome", "title": "", "status": "Playing"}]]), mock.patch.object(media, "log") as log:
+            u = media.Unknown(bus, ["Saved video"])
+            u.step()
+            u.report()
+        self.assertEqual([c.args[3] for c in bus.call_sync.call_args_list], ["Pause"])
+        self.assertIn("(no title) playing", log.call_args_list[0][0][0])
+
 
 class TestSameVideo(unittest.TestCase):
     def test_strict(self):

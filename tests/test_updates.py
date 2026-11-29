@@ -224,7 +224,8 @@ class TestKernels(unittest.TestCase):
                 mock.patch.object(updates, "kernels", return_value=self.K), \
                 mock.patch.object(updates, "installonly_limit", return_value=2), \
                 mock.patch.object(updates, "boot_short", return_value=None), \
-                mock.patch.object(updates, "notify") as told, mock.patch.object(updates, "log"):
+                mock.patch.object(updates, "notify") as told, mock.patch.object(updates, "log"), \
+                mock.patch.object(updates.os, "uname", return_value=mock.Mock(release=self.K[0])):
             with mock.patch.object(updates, "pinned", return_value=True):
                 self.assertIsNone(updates.download(note))
                 self.assertIn("7.3.4", told.call_args[0][1])

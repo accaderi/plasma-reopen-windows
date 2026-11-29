@@ -76,22 +76,32 @@ class Unknown:
         self.bus, self.saved = bus, list(saved_titles)
         self.before = {(p["bus"], p["title"]) for p in mpris_players(bus) if p["status"] == "Playing"}
         self.paused = []
+        self.seen = []        # (title, status) of every player seen meanwhile, for the log
 
     def step(self):
         for p in mpris_players(self.bus):
-            if p["status"] != "Playing" or not p["title"] or (p["bus"], p["title"]) in self.before:
+            seen = (p["title"][:40] or "(no title)", p["status"])
+            if seen not in self.seen:
+                self.seen.append(seen)
+            if p["status"] != "Playing" or (p["bus"], p["title"]) in self.before:
                 continue
-            if any(same_video(p["title"], t) for t in self.saved):
+            # no title: most likely an ad before a video (measured 2026-11-29:
+            # a saved video's window played about a minute out loud, and the
+            # video itself was then found at 2 s); paused like the others
+            if p["title"] and any(same_video(p["title"], t) for t in self.saved):
                 continue                       # a saved video: Media puts it back
             try:
                 self.bus.call_sync(p["bus"], "/org/mpris/MediaPlayer2", MPRIS + ".Player", "Pause",
                                    None, None, 0, 3000)
             except GLib.Error:
                 continue
-            if p["title"] not in self.paused:
-                self.paused.append(p["title"])
+            title = p["title"] or "(no title, an ad?)"
+            if title not in self.paused:
+                self.paused.append(title)
 
     def report(self):
+        if self.seen:
+            log("media players seen during the load: " + "; ".join("%s %s" % (t, st.lower()) for t, st in self.seen))
         if self.paused:
             log("paused %d videos that were not saved (position unknown): %s" % (
                 len(self.paused), "; ".join(t[:50] for t in self.paused)))

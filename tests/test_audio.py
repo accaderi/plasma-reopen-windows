@@ -35,5 +35,33 @@ class TestSoundOutput(unittest.TestCase):
         self.assertEqual(self.pick({"name": PORT1, "nick": "LG Ultra HD"}, NOW[:1]), (False, None))
 
 
+class TestChosenOutput(unittest.TestCase):
+    SPEAKER = {"id": 60, "name": "alsa_output.pci-0000_05_00.6.HiFi__Speaker__sink", "nick": "ALC256 Analog",
+               "description": "Speaker"}
+
+    def chosen(self, cur, conf):
+        with mock.patch.object(audio, "default_sink", return_value=cur), \
+                mock.patch.object(audio, "configured_sink_name", return_value=conf), mock.patch.object(audio, "log"):
+            return audio.chosen_sink()
+
+    def test_fallback_not_saved(self):
+        """The LG chosen, then a restart: its output came on another port, the
+        speaker stands in. The LG is saved, not the speaker."""
+        if os.path.exists(audio.CHOSEN):
+            os.remove(audio.CHOSEN)
+        self.assertEqual(self.chosen(NOW[1], PORT1), NOW[1])
+        self.assertEqual(self.chosen(self.SPEAKER, PORT1.replace("HDMI1", "HDMI3")), NOW[1])
+
+    def test_speaker_chosen_on_purpose(self):
+        self.assertEqual(self.chosen(NOW[1], PORT1), NOW[1])
+        self.assertEqual(self.chosen(self.SPEAKER, self.SPEAKER["name"]), self.SPEAKER)
+
+    def test_metadata_read(self):
+        out = ("Found \"default\" metadata 40\nupdate: id:0 key:'default.configured.audio.sink' "
+               "value:'{ \"name\": \"alsa_output.x\" }' type:'Spa:String:JSON'\n")
+        with mock.patch.object(audio.subprocess, "run", return_value=mock.Mock(stdout=out)):
+            self.assertEqual(audio.configured_sink_name(), "alsa_output.x")
+
+
 if __name__ == "__main__":
     unittest.main()
