@@ -36,7 +36,7 @@ SETTINGS = [
          label="Seconds an app may take to close",
          help="If an app is still open after this (often because it asks to save something), "
               "the shutdown is cancelled and the apps closed so far are opened again. "
-              "DaVinci Resolve always gets 120 s.",
+              "An app can have its own time under Apps.",
          when="an app regularly needs longer to close."),
     dict(key="exclude", default="", type="list", section="Saving",
          label="Apps to leave alone",
@@ -110,6 +110,19 @@ SETTINGS = [
               "watched for this long after the load ends, in the background, and put back at "
               "its place and paused or playing when it appears. 0 = do not watch.",
          when="you open such a tab only much later."),
+    # Apps
+    # DaVinci Resolve's windows have the id "resolve" (its program's name; measured:
+    # its menu entry com.blackmagicdesign.resolve sets no window class)
+    dict(key="app_rules", default="resolve close=120 late=15 window=60",
+         type="rules", section="Apps",
+         label="Apps with their own times",
+         help="Per app, in place of the general setting: close = seconds it may take to close "
+              "(“Seconds an app may take to close”), late = seconds after the other apps it is "
+              "started (a heavy app does not slow the others down), window = seconds a restore "
+              "waits for its windows (“Seconds to wait for one more window”). Entries are "
+              "separated by ;, each an app id and its times; a time left out uses the general "
+              "setting. DaVinci Resolve needs about 2 minutes to close and starts slowly.",
+         example="resolve close=120 late=15 window=60; org.kde.kdenlive close=60"),
     # Login
     dict(key="on_login", default="last", type="login", section="Login",
          label="What comes back at login",
@@ -195,6 +208,8 @@ def setting_values(st):
         return "space-separated list"
     if st["type"] == "login":
         return "last / ask / nothing / profile:NAME"
+    if st["type"] == "rules":
+        return "APP close=SECONDS late=SECONDS window=SECONDS; APP ..."
     return "text"
 
 
@@ -218,11 +233,61 @@ def check_value(st, value):
         return str(int(v))
     if st["type"] == "list":
         return " ".join(v.split())
+    if st["type"] == "rules":
+        return rules_text(parse_rules(v, strict=True))
     if st["type"] == "login":
         if v in ("last", "ask", "nothing") or (v.startswith("profile:") and v[8:].strip()):
             return v if not v.startswith("profile:") else "profile:" + v[8:].strip()
         raise ValueError("%s must be last, ask, nothing or profile:NAME" % st["key"])
     return v
+
+
+# ---- times of their own for some apps ("app_rules") --------------------------
+RULES = {"close": "Seconds to close", "late": "Seconds to start late", "window": "Seconds to wait for its window"}
+RULE_GENERAL = {"close": "close_timeout", "window": "window_wait"}   # the setting a rule replaces
+RULE_MAX = 900
+
+
+def parse_rules(text, strict=False):
+    """{app id: {"close": s, "late": s, "window": s}} from "APP close=120
+    late=15; APP2 window=60". strict: a mistake raises ValueError, else
+    that entry or time is skipped."""
+    out = {}
+    for entry in (text or "").split(";"):
+        parts = entry.split()
+        if not parts:
+            continue
+        app, times = parts[0], {}
+        if "=" in app:
+            if strict:
+                raise ValueError("app_rules: %r: start each entry with the app id" % entry.strip())
+            continue
+        for p in parts[1:]:
+            k, _, v = p.partition("=")
+            if k not in RULES or not v.isdigit() or int(v) > RULE_MAX:
+                if strict:
+                    raise ValueError("app_rules: %r for %s: use close=, late= or window= with seconds "
+                                     "from 0 to %d" % (p, app, RULE_MAX))
+                continue
+            times[k] = int(v)
+        out[app] = times
+    return out
+
+
+def rules_text(rules):
+    return "; ".join(" ".join([app] + ["%s=%d" % (k, t[k]) for k in RULES if k in t])
+                     for app, t in rules.items())
+
+
+def app_rule(app, what):
+    """The app's own time for close / late / window, or None."""
+    return parse_rules(CFG.get("app_rules")).get(app, {}).get(what)
+
+
+def rule_setting(name, what, value):
+    """Like setting(), for an app's own time: “Seconds to close” of DaVinci
+    Resolve = 120 s (under Apps, “Apps with their own times”)."""
+    return "“%s” of %s = %d s" % (RULES[what], name, value)
 
 
 def find_setting(key):

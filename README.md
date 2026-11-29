@@ -97,7 +97,8 @@ hibernation.
 There is no memory limit (it is a real shutdown, not a copy of RAM), so any
 number of apps is fine. The practical limits:
 
-- Every app gets 30 s to close (`close_timeout`; DaVinci Resolve 120 s). An
+- Every app gets 30 s to close (`close_timeout`; DaVinci Resolve 120 s, see
+  `app_rules`). An
   app that asks "save changes?" stops the shutdown until you answer.
 - A program still running in a Konsole tab stops the shutdown too, on purpose.
 - After login the tool waits up to 2 minutes for windows (`restore_timeout`);
@@ -533,7 +534,7 @@ the one you chose is saved, not the stand-in.
 | Setting | Default | Meaning |
 |---|---|---|
 | `confirm` | yes | Ask before closing all apps. Show a dialog listing the open apps before Save & Shut Down / Restart closes them. |
-| `close_timeout` | 30 | Seconds an app may take to close. If an app is still open after this (often because it asks to save something), the shutdown is cancelled and the apps closed so far are opened again. DaVinci Resolve always gets 120 s. |
+| `close_timeout` | 30 | Seconds an app may take to close. If an app is still open after this (often because it asks to save something), the shutdown is cancelled and the apps closed so far are opened again. An app can have its own time under Apps. |
 | `exclude` | empty | Apps to leave alone. These apps are neither closed nor started again (for example a torrent client that should keep running in the tray). Give their app ids, space separated; an id looks like org.qbittorrent.qBittorrent or google-chrome. The first column of "plasma-reopen-windows windows" shows the id of every open app; the settings app has a picker. |
 | `place_windows` | auto | Put windows back in place. Screen, position, size, desktop, minimized/maximized. auto = when the KWin script "Remember Window Positions" is on, leave the apps it handles to it and place the others (its blacklist, for example System Settings) here, so the two never move the same window. |
 | `restore_stacking` | yes | Restore the window order. Put windows back in the same order on top of each other, on every screen. |
@@ -547,6 +548,7 @@ the one you chose is saved, not the stand-in.
 | `sound_wait` | 20 | Seconds to wait for the sound output. A monitor's sound output appears only when the monitor has woken up: it is waited for this long after the windows and videos are done, then the sound stays where it is. |
 | `video_watch` | 10 | Seconds to watch for videos that start by themselves. After a load starts apps or opens windows, videos that were not saved and start by themselves are paused for this long (with “Pause videos that were not saved” on, under Restoring); the sound stays off meanwhile (at most 12 s of it). 0 = do not watch. |
 | `video_late` | 600 | Seconds to keep watching for a saved video after a load. A saved video that did not appear in time (its tab loads only when shown) is watched for this long after the load ends, in the background, and put back at its place and paused or playing when it appears. 0 = do not watch. |
+| `app_rules` | resolve close=120 late=15 window=60 | Apps with their own times. Per app, in place of the general setting: close = seconds it may take to close (“Seconds an app may take to close”), late = seconds after the other apps it is started (a heavy app does not slow the others down), window = seconds a restore waits for its windows (“Seconds to wait for one more window”). Entries are separated by ;, each an app id and its times; a time left out uses the general setting. DaVinci Resolve needs about 2 minutes to close and starts slowly. |
 | `on_login` | last | What comes back at login. last = the session saved by Save & Shut Down / Restart (if there is one); ask = a notification with the choices (last session, a profile, nothing); profile:NAME = always load that profile; nothing = start empty. |
 | `ask_timeout` | 20 | Seconds to answer the login question. With on_login = ask: without an answer, the last session is restored (or nothing, if there is none). |
 | `autosave` | yes | Save the open windows every while. A snapshot of the open apps and windows (nothing is closed or moved), for a hang, an empty battery, a crash, or the normal Shut Down. The last two are kept; switching this off keeps them, and "Save now" still works. |
@@ -564,6 +566,19 @@ the desktop) names the setting that decides the current wait, as the
 settings app shows it, with its value now, for example *waiting for windows:
 6 of 8 in place (“Seconds to wait for one more window” = 20 s) – up to 12 s*:
 that is the one to lower if the wait is longer than you need.
+
+**Apps with their own times** (`app_rules`, the table under Apps in the
+settings app): an app that needs longer to close, should be started after the
+others, or opens its windows slowly gets its own seconds for that, in place
+of the general setting; for the other apps nothing changes. DaVinci Resolve
+has them by default, under its window id `resolve` (120 s to close, started 15 s after the others, 60 s for
+its window). The progress text then names the app's own time, for example
+*closing DaVinci Resolve (“Seconds to close” of DaVinci Resolve = 120 s)*.
+In the settings file:
+
+```
+app_rules = resolve close=120 late=15 window=60; org.kde.kdenlive close=60
+```
 
 Change settings in the file, or with
 `plasma-reopen-windows config set NAME VALUE` (keeps the comments; checks the

@@ -8,10 +8,10 @@ import subprocess
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
-from .apps import CLOSE_TIMEOUT, FIREFOX, ORDER, close_only_apps, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, wait_closed
+from .apps import FIREFOX, ORDER, close_only_apps, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, wait_closed
 from .browsers import BROWSER_APPS, CHROME_DIRS, bring_tab_to_front, live_tabs, match_titles, session_windows, tab_overlap, window_tabs, window_title
 from .audio import chosen_sink, default_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
-from .config import CFG, STATE, STATE_DIR, log, notify, progress, seconds, setting
+from .config import CFG, STATE, STATE_DIR, app_rule, log, notify, progress, rule_setting, seconds, setting
 from .kwin import JS_PLACE, JS_RAISE, KWin
 from .media import Media, Unknown, mpris_players, similar, watch_later
 from .screens import annotate, target_geometry
@@ -59,9 +59,11 @@ def close_apps(kw, apps, konsole, files, what="Shutdown"):
     launches = []
     timeout = int(CFG.get("close_timeout"))
     for n, app in enumerate(sorted(apps, key=lambda a: ORDER[app_kind(a)])):
-        limit = CLOSE_TIMEOUT.get(app, timeout)
-        progress("closing %s (%s)" % (app_name(find_desktop(app, apps[app][0]) or app),
-                                      setting("close_timeout", limit)), n, len(apps))
+        name = app_name(find_desktop(app, apps[app][0]) or app)
+        own = app_rule(app, "close")
+        limit = timeout if own is None else own
+        progress("closing %s (%s)" % (name, setting("close_timeout") if own is None
+                                      else rule_setting(name, "close", own)), n, len(apps))
         kind, ws = app_kind(app), apps[app]
         launch = launch_spec(app, kind, ws, konsole, files)
         pids = quit_app(kw, app, kind, ws)
@@ -286,7 +288,7 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
             gone = [strip_caption(c["caption"]) for c in placer.given_up()]
             media_waits = time.time() < media_until and any(
                 not any(similar(m["title"], g) >= 0.6 for g in gone) for m in media.todo)
-            windows_done = not placer.waiting() or time.time() - placer.last_match > settle
+            windows_done = not placer.waiting() or time.time() - placer.last_match > placer.settle(settle)[0]
             # the sound output's monitor may still be waking up: waited for
             # sound_wait once the windows and videos are done
             if sound and not media_waits and windows_done and time.time() > watch_until:
@@ -365,7 +367,13 @@ def report_wait(placer, media, total, end, settle, unmute_at, watch_until, media
         if browsers and browsers < placer.last_match + settle:
             until, key = limit(browsers, "browser_wait")
         else:
-            until, key = limit(placer.last_match + settle, "window_wait")
+            wait, app = placer.settle(settle)
+            until, key = limit(placer.last_match + wait, "window_wait")
+            if app and key == "window_wait":
+                name = app_name(app)
+                progress("waiting for windows: %d of %d in place (%s)" % (
+                    placed, total, rule_setting(name, "window", wait)), placed, total, until=until)
+                return
         progress("waiting for windows: %d of %d in place (%s)" % (placed, total, setting(key)), placed, total,
                  until=until)
     elif media_until > now:
@@ -508,6 +516,17 @@ class Placer:
         times = [self.first_seen[app] + seconds("browser_wait") for app in self.todo
                  if app in BROWSER_APPS and app in self.first_seen]
         return max(times) if times else 0
+
+    def settle(self, general):
+        """How long to wait for one more window: the general time, or longer
+        while an app with its own (app_rules window=) still has windows to
+        come. Returns (seconds, that app or None)."""
+        best = (general, None)
+        for c in self.waiting():
+            own = app_rule(c["app"], "window")
+            if own is not None and own > best[0]:
+                best = (own, c["app"])
+        return best
 
     def waiting(self):
         """Saved windows still expected to appear by themselves."""

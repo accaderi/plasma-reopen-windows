@@ -13,7 +13,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from gi.repository import Gio, GLib
 from .browsers import CHROME_DIRS
-from .config import CFG, STATE_DIR, log, progress
+from .config import CFG, STATE_DIR, app_rule, log, progress, rule_setting
 from .kwin import JS_ACTIVATE, JS_CLOSE
 
 
@@ -31,14 +31,6 @@ FIREFOX = {"org.mozilla.firefox", "firefox", "firefox-esr", "org.mozilla.firefox
 
 # Apps whose open file is found from the window title + the recent-files list
 DOC_APPS = {"org.kde.gwenview", "org.kde.okular", "org.kde.kwrite", "org.kde.kate"}
-
-
-# Apps that take longer to close (seconds)
-CLOSE_TIMEOUT = {"resolve": 120, "com.blackmagicdesign.resolve": 120}
-
-
-# Heavy apps started last, after the others have settled (seconds to wait)
-LATE_START = {"resolve": 15, "com.blackmagicdesign.resolve": 15}
 
 
 # Never touched: desktop shell, helpers, tray tools
@@ -101,8 +93,17 @@ def desktop_exists(app):
 
 
 def app_name(app):
+    """The name in the app menu. An app whose id is not a menu entry's
+    ("resolve": DaVinci Resolve's window is named after its program) is found
+    by window class or program name."""
     info = desktop_info(app)
-    return info.get_name() if info else app
+    if info:
+        return info.get_name()
+    key = app.lower()
+    for i in Gio.DesktopAppInfo.get_all():
+        if (i.get_startup_wm_class() or "").lower() == key or exec_name(i).lower() == key:
+            return i.get_name()
+    return app
 
 
 def konsole_tabs(kw, pid):
@@ -200,7 +201,8 @@ def close_only_apps(kw, timeout):
     for app in sorted({w["app"] for w in wins}):
         ws = [w for w in wins if w["app"] == app]
         kw.run(JS_CLOSE % json.dumps([w["id"] for w in ws]))
-        if not wait_closed(kw, app, "generic", ws, [], timeout):
+        own = app_rule(app, "close")
+        if not wait_closed(kw, app, "generic", ws, [], timeout if own is None else own):
             return app
         log("closed %s (not started again)" % app)
     for app, exe in CLOSE_ONLY.items():
@@ -366,8 +368,9 @@ def open_in_steps(kw, spec):
 
 
 def relaunch(launches, kw=None):
-    late = [l for l in launches if l["app"] in LATE_START]
-    launches = [l for l in launches if l["app"] not in LATE_START] + late
+    # heavy apps (app_rules late=) started last, after the others have settled
+    late = [l for l in launches if app_rule(l["app"], "late")]
+    launches = [l for l in launches if l not in late] + late
     # tab lists from earlier restores (Konsole reads them within seconds)
     for f in os.listdir(STATE_DIR) if os.path.isdir(STATE_DIR) else []:
         path = os.path.join(STATE_DIR, f)
@@ -377,7 +380,12 @@ def relaunch(launches, kw=None):
         what = "opening a window of" if "cmd" in spec else "starting"
         progress("%s %s" % (what, app_name(spec.get("desktop") or spec["app"])), n, len(launches))
         if spec in late and spec is late[0]:
-            time.sleep(max(LATE_START[l["app"]] for l in late))
+            wait = max(app_rule(l["app"], "late") for l in late)
+            progress("starting %s %d s after the others (%s)" % (
+                app_name(spec.get("desktop") or spec["app"]), wait,
+                rule_setting(app_name(spec.get("desktop") or spec["app"]), "late", wait)), n, len(launches),
+                until=time.time() + wait)
+            time.sleep(wait)
         if spec.get("delay"):
             time.sleep(spec["delay"])
         if "cmd" in spec:             # a ready command (one window with its pages, folders, file)

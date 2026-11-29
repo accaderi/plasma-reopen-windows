@@ -1196,6 +1196,119 @@ class Profiles(Page):
         self.refresh()
 
 
+def open_apps(parent):
+    """The apps open now, [{"id", "name", "ignored"}], or None (told)."""
+    proc = QProcess()
+    proc.start(cli_path(), ["windows", "--json"])
+    if proc.waitForFinished(15000):
+        try:
+            return json.loads(bytes(proc.readAllStandardOutput()).decode())
+        except ValueError:
+            pass
+    QMessageBox.warning(parent, "Apps", "Could not list the open apps.")
+    return None
+
+
+class RulesEditor(QWidget):
+    """The "app_rules" setting as a table: one row per app, its own seconds
+    to close, to start late and to wait for its window ("general" = the
+    general setting). Reads and writes the setting's text, like a line edit."""
+    textChanged = Signal(str)
+    COLS = list(config.RULES.items())          # the names the progress texts use
+
+    def __init__(self):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.table = QTableWidget(0, 1 + len(self.COLS))
+        self.table.setHorizontalHeaderLabels(["App"] + [c[1] for c in self.COLS])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for i in range(1, 1 + len(self.COLS)):
+            self.table.horizontalHeader().setSectionResizeMode(i, QHeaderView.ResizeToContents)
+        self.table.itemSelectionChanged.connect(self.update_buttons)
+        self.table.setMinimumHeight(150)
+        self.table.setMaximumHeight(220)
+        v.addWidget(self.table)
+        row = QHBoxLayout()
+        row.addWidget(button("Add an open app…", self.add_open, "Give one of the apps open now times of its own."))
+        row.addWidget(button("Add by id…", self.add_id, "Give an app that is not open now times of its own "
+                                                        "(its id, for example org.kde.kdenlive)."))
+        self.remove_btn = button("Remove", self.remove, "The selected app uses the general settings again.")
+        row.addWidget(self.remove_btn)
+        row.addStretch()
+        v.addLayout(row)
+        self.update_buttons()
+
+    def update_buttons(self):
+        self.remove_btn.setEnabled(bool(self.table.selectedItems()))
+
+    def text(self):
+        rules = {}
+        for r in range(self.table.rowCount()):
+            app = self.table.item(r, 0).data(Qt.UserRole)
+            rules[app] = {k: self.table.cellWidget(r, 1 + i).value()
+                          for i, (k, _) in enumerate(self.COLS) if self.table.cellWidget(r, 1 + i).value() >= 0}
+        return config.rules_text(rules)
+
+    def setText(self, text):
+        self.table.setRowCount(0)
+        for app, times in config.parse_rules(text).items():
+            self.add_row(app, times, emit=False)
+        self.textChanged.emit(self.text())
+
+    def add_row(self, app, times=None, emit=True):
+        for r in range(self.table.rowCount()):
+            if self.table.item(r, 0).data(Qt.UserRole) == app:
+                self.table.selectRow(r)
+                return
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        name = profiles.app_name(app)
+        item = QTableWidgetItem(name if name == app else "%s  (%s)" % (name, app))
+        item.setData(Qt.UserRole, app)
+        item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+        self.table.setItem(r, 0, item)
+        for i, (k, label) in enumerate(self.COLS):
+            box = QSpinBox()
+            box.setRange(-1, config.RULE_MAX)
+            box.setSpecialValueText("general")       # -1: the general setting
+            box.setValue((times or {}).get(k, -1))
+            box.setToolTip("%s for this app; “general” = %s." % (
+                config.RULES[k], "the general setting" if k in config.RULE_GENERAL else "started with the others"))
+            box.valueChanged.connect(lambda *_: self.textChanged.emit(self.text()))
+            self.table.setCellWidget(r, 1 + i, box)
+        if emit:
+            self.table.selectRow(r)
+            self.textChanged.emit(self.text())
+
+    def add_open(self):
+        apps = open_apps(self)
+        if apps is None:
+            return
+        choices = sorted((a for a in apps if not a["ignored"]), key=lambda a: a["name"].lower())
+        if not choices:
+            return
+        labels = ["%s  (%s)" % (a["name"], a["id"]) for a in choices]
+        label, ok = QInputDialog.getItem(self, "Apps with their own times", "App:", labels, 0, False)
+        if ok:
+            self.add_row(choices[labels.index(label)]["id"])
+
+    def add_id(self):
+        app, ok = QInputDialog.getText(self, "Apps with their own times", "App id:")
+        app = app.strip()
+        if ok and app and " " not in app and ";" not in app and "=" not in app:
+            self.add_row(app)
+
+    def remove(self):
+        rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
+        for r in rows:
+            self.table.removeRow(r)
+        self.textChanged.emit(self.text())
+
+
 class Settings(Page):
     title = "Settings"
 
@@ -1229,6 +1342,9 @@ class Settings(Page):
                 line.addWidget(w, 1)
                 line.addWidget(pick)
                 form.addRow(st["label"], line)
+            elif st["type"] == "rules":
+                form.addRow(QLabel(st["label"]))
+                form.addRow(w)
             else:
                 form.addRow(st["label"], w)
             text = st["help"] + (" Example: %s" % st["example"] if st.get("example") else "")
@@ -1257,15 +1373,8 @@ class Settings(Page):
 
     def pick_apps(self):
         """Choose apps to leave alone from the apps open now (ids shown with names)."""
-        proc = QProcess()
-        proc.start(cli_path(), ["windows", "--json"])
-        if not proc.waitForFinished(15000):
-            QMessageBox.warning(self, "Apps", "Could not list the open apps.")
-            return
-        try:
-            apps = json.loads(bytes(proc.readAllStandardOutput()).decode())
-        except ValueError:
-            QMessageBox.warning(self, "Apps", "Could not list the open apps.")
+        apps = open_apps(self)
+        if apps is None:
             return
         current = set(self.widgets["exclude"].text().split())
         d = QDialog(self)
@@ -1304,6 +1413,8 @@ class Settings(Page):
             c.setEditable(st["type"] == "login")
             c.addItems(st.get("choices") or ["last", "ask", "nothing"])
             return c
+        if st["type"] == "rules":
+            return RulesEditor()
         return QLineEdit()
 
     def value(self, st, w):

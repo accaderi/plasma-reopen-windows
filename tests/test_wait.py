@@ -78,6 +78,7 @@ class TestEnd(unittest.TestCase):
         placer = mock.Mock(matched=[1], last_match=time.time(), todo={"x": [1]})
         placer.waiting.return_value = [1]
         placer.browser_until.return_value = 0
+        placer.settle.return_value = (20, None)
         media = mock.Mock(todo=[])
         texts = []
         with mock.patch.object(session, "progress", side_effect=lambda t, *a, **k: texts.append(t)):
