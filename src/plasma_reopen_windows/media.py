@@ -58,8 +58,10 @@ def mpris_players(bus):
 def same_video(a, b):
     """Titles of the same video: equal, or one is the other plus the site's name
     after a separator ("X" and "X - YouTube": a browser integration leaves the
-    site out). Not a similarity score: "Episode 1" and "Episode 2" are different."""
-    a, b = (a or "").strip().lower(), (b or "").strip().lower()
+    site out). Not a similarity score: "Episode 1" and "Episode 2" are different.
+    Spaces count once (measured 2026-11-29: the browser integration reported
+    a title with two spaces where the tab title had one)."""
+    a, b = (" ".join((a or "").split()).lower(), " ".join((b or "").split()).lower())
     if not a or not b:
         return False
     short, long = sorted((a, b), key=len)

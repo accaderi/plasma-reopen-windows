@@ -233,6 +233,7 @@ class TestSameVideo(unittest.TestCase):
         self.assertFalse(same_video("Episode 1", "Episode 10"))
         self.assertFalse(same_video("Episode 1", "Episode 2 - YouTube"))
         self.assertFalse(same_video("", "x"))
+        self.assertTrue(same_video("Chess | A 🆚  B 🇮🇳", "Chess | A 🆚 B 🇮🇳 - YouTube"))
 
 
 class TestLiveVideo(unittest.TestCase):

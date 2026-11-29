@@ -23,14 +23,15 @@ Adds entries to the app menu: **Save & Shut Down**, **Save & Restart** and
 8. [Profiles](#profiles)
 9. [Autosave](#autosave)
 10. [Save & Update & Restart](#save--update--restart)
-11. [Hibernation](#hibernation)
-12. [At login](#at-login)
-13. [Settings](#settings)
-14. [How it works](#how-it-works)
-15. [Troubleshooting](#troubleshooting)
-16. [Uninstall](#uninstall)
-17. [Development](#development)
-18. [License](#license)
+11. [Videos in every tab (browser extension)](#videos-in-every-tab-browser-extension)
+12. [Hibernation](#hibernation)
+13. [At login](#at-login)
+14. [Settings](#settings)
+15. [How it works](#how-it-works)
+16. [Troubleshooting](#troubleshooting)
+17. [Uninstall](#uninstall)
+18. [Development](#development)
+19. [License](#license)
 
 ---
 
@@ -85,7 +86,7 @@ MSI Bravo 15 C7VF (AMD + NVIDIA) with Fedora, see
 | **Any other app** with a menu entry | started again; what it shows depends on the app |
 | **Window placement** | screen, position, size, virtual desktop, minimized/maximized/full screen |
 | **Window order** | which window lies on top of which, on every screen |
-| **Videos** (YouTube and most sites) | the visible tab's video at the same position, paused if it was paused; the sound stays off until then. A live stream goes back to the same place when the Plasma Browser Integration extension reports it (Chrome alone does not know the place in a live stream; then it continues where the stream is) |
+| **Videos** (YouTube and most sites) | with the [browser extension](#videos-in-every-tab-browser-extension) (Chrome and other Chromium browsers): every video in every tab, at the same moment, paused or playing as it was; playing ones wait at their moment while the sound is off. Without it: the one video the browser tells the desktop about, the one started last |
 | **Sound output** | the same device again, found by name (HDMI/DisplayPort monitors swap numbers between boots) |
 
 Not possible: programs running inside a terminal, terminal scrollback, and
@@ -170,6 +171,10 @@ Installs for your user only, no root needed:
   Restart" where PackageKit is installed (`pkcon`; Fedora, openSUSE, Ubuntu, ...)
 - `~/.config/autostart/plasma-reopen-windows-restore.desktop`: restores at login
 - `~/.config/plasma-reopen-windows.conf`: settings, all commented out
+- the browser extension's files in `~/.local/share/plasma-reopen-windows/browser-extension/`,
+  and its helper `~/.local/bin/plasma-reopen-windows-browser-host`, made known
+  to the Chromium-based browsers set up for your user; the extension itself is
+  added once in the browser: [Videos in every tab](#videos-in-every-tab-browser-extension)
 
 Try it once without powering off:
 
@@ -329,7 +334,8 @@ plasma-reopen-windows profile list
   only when you show it) is watched for in the background for 10 more
   minutes (`video_late`): when its tab is shown and it starts, it is put back
   at its place, paused if it was paused.
-- **Only one video per browser comes back at its place.** Chrome and Firefox
+- **Without the [browser extension](#videos-in-every-tab-browser-extension),
+  only one video per browser comes back at its place.** Chrome and Firefox
   each tell the desktop about one video only, the one started last (Firefox:
   only one that makes sound), so that is the one saved. Other videos that start
   by themselves after a restore or profile load are paused instead of playing
@@ -472,6 +478,69 @@ How to try a new kernel step by step, why a test hibernation alone is not
 enough, and how to find which driver hangs:
 [After a kernel or driver update](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation#after-a-kernel-or-driver-update)
 in the hibernation fix's README.
+
+## Videos in every tab (browser extension)
+
+A browser tells the desktop about one video only, the one started last. So
+without help, a paused video in another window is not saved, and after a
+restart it can start playing by itself (measured: YouTube starts a restored
+tab's video as soon as the tab is shown). The extension **"Reopen Windows:
+videos"** sees every video in every tab and puts each back itself.
+
+**Install it once** (Chrome, Chromium, Brave, Vivaldi, Edge; Chrome 111 or newer):
+
+1. Run `install.sh` (it copies the extension and sets up its helper).
+2. In the browser open `chrome://extensions`, switch on **Developer mode**
+   (top right), click **Load unpacked** and choose
+   `~/.local/share/plasma-reopen-windows/browser-extension/chrome`.
+
+It is not in the Chrome Web Store, so it is loaded from that folder; the
+browser may mention developer-mode extensions at its start. After running
+`install.sh` again, press the reload arrow on the extension in
+`chrome://extensions`.
+
+**What it does**
+
+- **Saving** (Save & Shut Down / Restart, profiles, autosave): every tab's
+  video with its moment and whether it is paused or playing. A video never
+  started (a preview on a home page) is not saved.
+- **Restoring**: each saved video goes back to its moment, paused or playing.
+  A tab the browser loads only when you click it gets its video back then,
+  however late. Playing videos wait at their moment while the sound is still
+  off, and start when it comes back on (`mute_max` at most), so nothing is
+  missed.
+- **Videos that start by themselves** in a restored page you have not clicked
+  in yet are kept from starting, for `video_late` seconds (10 minutes) after
+  the restore, or a minute after a tab put back late. The page's own "play" is
+  refused the way the browser refuses autoplay, so not even a split second is
+  heard. A click or a key in the page, or the site's play button, always
+  plays. A site that keeps starting a video again is left alone after 10
+  tries (written to the log).
+- **Live streams**: watched at the live edge, they come back live; watched
+  behind it, they come back at that moment as long as the site still keeps
+  it, else where the site starts them (the log says so). A stream that has
+  ended meanwhile and was kept as a video comes back at the same moment.
+- **A video that is gone** (deleted, private, a stream not kept): the page has
+  no video, so nothing is put back and nothing plays; the tab stays as the
+  browser restored it.
+
+The log shows each step, for example *google-chrome extension: "♟ Chess …"
+back at 13626 s, waiting for the sound*, then *… playing now (the sound is on
+again)*.
+
+**What it may access**: it reads, in every page, the videos' moment, length
+and paused/playing state, and the tab's address and title; and it can seek,
+pause and play those videos. Chrome therefore asks for "read and change all
+your data on all websites". It sends nothing anywhere but to its helper on
+this computer, which only this tool's commands reach (a socket in
+`$XDG_RUNTIME_DIR`, for your user only). It has no network access of its own.
+
+**How it works**: Chrome starts the helper for the extension ("native
+messaging"). At a save this tool asks the helper for the list; at a restore it
+writes the plan before starting the browser (the helper hands it over when
+the browser starts) and sends it to a browser already running (profiles), and
+tells it when the sound is on again. Firefox is not supported yet: there,
+videos are handled as without the extension.
 
 ## Hibernation
 

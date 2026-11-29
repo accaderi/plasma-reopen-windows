@@ -13,7 +13,7 @@ from .browsers import BROWSER_APPS, CHROME_DIRS, bring_tab_to_front, live_tabs, 
 from .audio import chosen_sink, default_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
 from .config import CFG, STATE, STATE_DIR, app_rule, log, notify, progress, rule_setting, seconds, setting
 from .kwin import JS_PLACE, JS_RAISE, KWin
-from .media import Media, Unknown, mpris_players, similar, watch_later
+from .media import Media, Unknown, mpris_players, same_video, similar, watch_later
 from .screens import annotate, target_geometry
 
 
@@ -40,6 +40,13 @@ def snapshot(kw, only=None):
     media = [dict({k: p[k] for k in ("title", "position", "status")}, app=app_of.get(p["pid"]),
                   live=p.get("live", False))
              for p in players if p["title"] and p["status"] in ("Playing", "Paused")]
+    # browsers with the extension: every video of every tab, with its page
+    # (the desktop's list has one per browser, the one started last)
+    from .browser_media import saved_videos
+    ext = saved_videos()
+    if ext:
+        media = [m for m in media if m["app"] not in ext and not any(
+            same_video(m["title"], e["title"]) for es in ext.values() for e in es)] + sum(ext.values(), [])
     from .profiles import one_per_video
     media = one_per_video(media)          # the browser integration reports videos a second time
     files = {}                    # files open in media players (VLC ...), per process
@@ -241,7 +248,14 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
     """Start apps, then put windows in place (matched by app and title), seek
     and pause videos, select the sound output, and restore the stacking order.
     ignore_ids: windows that must not be matched (already open before)."""
-    media = Media(kw.bus, list(media_items))
+    # videos of a browser with the extension: it puts them back itself, and
+    # pauses the ones that start by themselves in tabs nobody clicked in
+    by_ext = [m for m in media_items if m.get("via") == "extension"]
+    from .browser_media import installed, put_back, resume
+    # playing ones wait, paused at their moment, while the sound is off
+    # (measured 2026-11-29: a live stream ran on silently for half a minute)
+    waiting = any(m["status"] == "Playing" for m in by_ext)
+    media = Media(kw.bus, [m for m in media_items if m.get("via") != "extension"])
     # videos that start by themselves but were not saved: paused (watched for a while,
     # a background tab can start late)
     watch = int(CFG.get("video_watch"))
@@ -252,7 +266,11 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
     # off until then (at most mute_max).
     if settle is None:
         settle = seconds("window_wait")
-    muting = media.pending() or bool(unknown and launches)
+    muting = media.pending() or bool(unknown and launches) or waiting
+    if by_ext or (installed() and pause_unknown and CFG.get("pause_unknown_videos") == "yes"):
+        put_back(by_ext, int(CFG.get("video_late")) or seconds("video_wait"),
+                 # a fallback: resume() normally comes when the sound is on again
+                 hold=seconds("mute_max") + 60 if muting and waiting else 0)
     if muting and login:
         wait_for_quiet()          # let the login sound finish
     muted = mute_outputs() if muting else []
@@ -263,7 +281,9 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
         started = time.time()
         sound_until = 0                   # set when everything else is done
         watch_until = time.time() + watch if unknown else 0
-        quiet_until = time.time() + min(watch, 12) if unknown and launches else 0   # they start within seconds
+        # they start within seconds (and the browser's saved playing videos are
+        # put back, waiting, within seconds of its start)
+        quiet_until = time.time() + min(watch, 12) if (unknown and launches) or waiting else 0
         placer = Placer(kw, {"windows": windows}, set(ignore_ids), move=move, strict_ids=strict_ids, fixed=fixed)
         end = time.time() + (timeout or int(CFG.get("restore_timeout")))
         while time.time() < end:
@@ -277,6 +297,9 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
             if muting and ((not media.pending() and time.time() > quiet_until) or time.time() > unmute_at):
                 unmute_outputs(muted)
                 muted, muting = [], False
+                if waiting:
+                    resume()
+                    waiting = False
             placer.step()
             # A saved video whose tab never appears (Chrome loads a window's
             # other tabs only when they are shown) is waited for until
@@ -309,6 +332,8 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
             set_sound_output(sound, final=True)
     finally:
         unmute_outputs(muted)
+        if waiting:
+            resume()
     media.report()
     # given up only for now: a tab Chrome loads when it is shown can start its
     # video minutes later (videos of windows given up came back with them)

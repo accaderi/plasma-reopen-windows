@@ -14,6 +14,11 @@ rm -fv "$HOME/.local/bin/plasma-reopen-windows" \
        "$HOME/.local/share/applications/plasma-reopen-windows-save-now.desktop" \
        "$HOME/.local/share/applications/plasma-reopen-windows-restore-autosave.desktop" \
        "$HOME/.config/autostart/plasma-reopen-windows-restore.desktop"
+rm -rfv "$HOME/.local/share/plasma-reopen-windows/browser-extension" "$HOME/.local/bin/plasma-reopen-windows-browser-host"
+for d in google-chrome chromium BraveSoftware/Brave-Browser vivaldi microsoft-edge; do
+    rm -fv "$HOME/.config/$d/NativeMessagingHosts/org.plasma_reopen_windows.browser.json"
+done
+echo "Remove the extension \"Reopen Windows: videos\" in the browser too (chrome://extensions)."
 kbuildsycoca6 2>/dev/null || true
 read -r -p "Also delete settings and the saved session (~/.config/plasma-reopen-windows.conf, ~/.local/state/plasma-reopen-windows)? [y/N] " a
 [ "$a" = y ] || [ "$a" = Y ] && rm -rfv "$HOME/.config/plasma-reopen-windows.conf" "$HOME/.local/state/plasma-reopen-windows"

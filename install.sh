@@ -57,6 +57,33 @@ sed -i "s|@BIN@|$BIN|" "$UNITS/plasma-reopen-windows-autosave.service"
 systemctl --user daemon-reload 2>/dev/null || true
 systemctl --user enable --now plasma-reopen-windows-autosave.timer >/dev/null 2>&1 || \
     echo "Note: could not start the autosave timer (systemctl --user); autosave will not run."
+# browser extension "Reopen Windows: videos" (every video of every tab): its
+# files, and the helper the browser starts for it, made known to every
+# Chromium-based browser that is set up for this user. The extension itself is
+# added once in the browser (see the README: "Videos in every tab").
+EXT=$HOME/.local/share/plasma-reopen-windows/browser-extension
+rm -rf "$EXT"
+mkdir -p "$EXT"
+cp -r browser-extension/chrome "$EXT/"
+HOST=$HOME/.local/bin/plasma-reopen-windows-browser-host
+install -D -m 755 src/plasma-reopen-windows-browser-host "$HOST"
+EXT_ID=nlokcoggldjappkhakdafiaaoiolgfbm      # fixed by the key in manifest.json
+BROWSERS=""
+for d in google-chrome chromium BraveSoftware/Brave-Browser vivaldi microsoft-edge; do
+    [ -d "$HOME/.config/$d" ] || continue
+    mkdir -p "$HOME/.config/$d/NativeMessagingHosts"
+    cat > "$HOME/.config/$d/NativeMessagingHosts/org.plasma_reopen_windows.browser.json" <<JSON
+{
+  "name": "org.plasma_reopen_windows.browser",
+  "description": "plasma-reopen-windows: videos of every tab",
+  "path": "$HOST",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://$EXT_ID/"]
+}
+JSON
+    BROWSERS="$BROWSERS $d"
+done
+
 # settings file: current explanations, your values kept (old file: .old)
 "$BIN" config upgrade
 update-desktop-database "$APPS" 2>/dev/null || true
@@ -70,3 +97,8 @@ else
     echo "Arch: sudo pacman -S pyside6, Debian/Ubuntu: sudo apt install python3-pyside6.qtwidgets); then run this again."
 fi
 echo "Try it without powering off:  $BIN save   (then: $BIN restore)"
+if [ -n "$BROWSERS" ]; then
+    echo "Browser extension (every video of every tab):$BROWSERS can use it once you add it:"
+    echo "  in the browser open chrome://extensions, switch on Developer mode, Load unpacked,"
+    echo "  and choose $EXT/chrome"
+fi

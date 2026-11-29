@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Reopen Windows: videos",
+  "description": "Lets plasma-reopen-windows save every video's place and put it back after a restart, paused or playing. Talks only to that program on this computer.",
+  "version": "1.6",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw1Ubz4TxK4TBN2TJZsAq5EH9lH5+S0xgqm3jgu4sJWGrxhcYPdB8IR34WBduaJ8CTjyBw+m5mQxjvNc5pHbaf1HrKsoaSmqfgAJhX03YjjFfde7iFDnXWlY+6i5f5vlJMkdjihuoJUG/0mv4kDn2WumKr6QkDx+u5kiqdTgk3bETfUJomLraETC+5KaUGe1de3Mxdn1jN8skBl0sYE1WCG68YPZgb7ef/nfWw2Ga2JdgEOU3k8qNnP7zZ+AwNfYichwquPE6dUgRLEH3wzLRrFsZs5TTVb/l2acWODhPZ0cDK/gTqVwGC60l2kfsfgUEJopgA+Wt95vZqx+P6kIYVQIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start"
+    }
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "minimum_chrome_version": "111"
+}

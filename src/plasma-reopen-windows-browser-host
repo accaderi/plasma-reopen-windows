@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+"""Started by the browser for the extension "Reopen Windows: videos"."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for path in (here, os.path.expanduser("~/.local/lib/plasma-reopen-windows")):
+    if os.path.isdir(os.path.join(path, "plasma_reopen_windows")):
+        sys.path.insert(0, path)
+        break
+
+from plasma_reopen_windows.browser_host import main  # noqa: E402
+
+main()
