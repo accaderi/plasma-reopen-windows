@@ -72,7 +72,7 @@ For hibernation that works (zram, NVIDIA, AMD; tested on Fedora), see
 
 ## What comes back
 
-| | |
+| App or part | What comes back |
 |---|---|
 | **Chrome** (also Chromium, Brave, Edge, Vivaldi) | all windows with their tabs. A window Chrome itself loses (it writes its session with a delay, so a window opened in the last seconds before the restart can be missing) is opened again by this tool with its pages, or at least its front page ([how windows are recognized](#how-a-browser-window-is-recognized-after-a-restart)) |
 | **VS Code** (also VSCodium) | all windows; unsaved changes through VS Code's own backup |
