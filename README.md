@@ -178,12 +178,35 @@ Installs for your user only, no root needed:
   to the Chromium-based browsers set up for your user; the extension itself is
   added once in the browser: [Videos in every tab](#videos-in-every-tab-browser-extension)
 
-Try it once without powering off:
+**After installing** (each step once):
 
-```bash
-plasma-reopen-windows save      # closes the apps and saves the session
-plasma-reopen-windows restore   # opens them again
-```
+1. **Plasma's own restore off** (recommended): System Settings → Session →
+   Desktop Session → *When logging in: Start with an empty session*.
+   Otherwise Plasma's restore also runs at login, next to this tool's.
+2. **The panel widget**: right click on the panel → Add or Manage Widgets →
+   search "Reopen Windows" → drag it onto the panel (for example next to the
+   system tray). After the first install, log out and in once if it is not
+   listed yet. See [The panel widget](#the-panel-widget).
+3. **The Chrome extension** (every video of every tab; Chrome, Chromium,
+   Brave, Vivaldi, Edge): open `chrome://extensions`, switch on **Developer
+   mode** (top right), click **Load unpacked**, choose
+   `~/.local/share/plasma-reopen-windows/browser-extension/chrome`. See
+   [Videos in every tab](#videos-in-every-tab-browser-extension).
+4. **Try it once without powering off:**
+
+   ```bash
+   plasma-reopen-windows save      # closes the apps and saves the session
+   plasma-reopen-windows restore   # opens them again
+   ```
+
+5. **Settings**: the "Reopen Windows" app (app menu, or the widget's last
+   icon), page Settings; or `~/.config/plasma-reopen-windows.conf`. The
+   defaults fit most people; every setting is explained in
+   [Settings](#settings).
+
+**Updating** later: `git pull`, then `bash install.sh` again (your settings,
+profiles and saved sessions are kept), and press the reload arrow on the
+extension in `chrome://extensions`.
 
 ## Use
 
@@ -411,7 +434,7 @@ would come back).
     not after the interval;
   - right after a Unite, Reload, Arrange or a restore at login;
   - right before a hibernation, when the hibernation fix
-    ([msi-bravo15-c7vf-fedora-hibernation](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation))
+    ([msi-bravo15-c7vf-fedora-hibernation](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix))
     is installed: should the hibernation or the resume fail, the autosave
     offered at the next login is what was open a moment before.
 - No snapshot is taken while a load or restore is running.
@@ -511,7 +534,7 @@ This tool then helps in two ways:
 
 How to try a new kernel step by step, why a test hibernation alone is not
 enough, and how to find which driver hangs:
-[After a kernel or driver update](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation#after-a-kernel-or-driver-update)
+[After a kernel or driver update](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix#after-a-kernel-or-driver-update)
 in the hibernation fix's README.
 
 ## Videos in every tab (browser extension)
