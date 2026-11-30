@@ -67,9 +67,8 @@ Shut Down / Restart for updates, longer breaks, and whenever hibernation is
 refused or not available. With both installed: hibernate, and if it is
 refused, Save & Shut Down.
 
-For hibernation on an
-MSI Bravo 15 C7VF (AMD + NVIDIA) with Fedora, see
-[msi-bravo15-c7vf-fedora-hibernation-fix](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix).
+For hibernation that works (zram, NVIDIA, AMD; tested on Fedora), see
+[linux-hibernation-fix](https://github.com/accaderi/linux-hibernation-fix).
 
 ## What comes back
 
@@ -150,7 +149,7 @@ browsers' files, not to drivers.
 | The settings app | PySide6 | without it, all of it works from the menu entries and the command line |
 | Save & Update & Restart | PackageKit (`pkcon`; Fedora, openSUSE, Ubuntu, ...) | not offered without it; its download progress was measured with Fedora's dnf5 |
 | Browser sessions (all tabs with their history) | Chrome, Chromium, Brave, Edge, Vivaldi, Firefox (also as Flatpak) | other browsers come back as they restore themselves |
-| Minimizing windows when hibernation is short of memory | [hibernate-prepare](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix), or your own sleep hook | helps on graphics that share the RAM (AMD, Intel); with only a separate graphics card it frees little |
+| Minimizing windows when hibernation is short of memory | [hibernate-prepare](https://github.com/accaderi/linux-hibernation-fix), or your own sleep hook | helps on graphics that share the RAM (AMD, Intel); with only a separate graphics card it frees little |
 
 ## Install
 
@@ -434,7 +433,7 @@ would come back).
     not after the interval;
   - right after a Unite, Reload, Arrange or a restore at login;
   - right before a hibernation, when the hibernation fix
-    ([msi-bravo15-c7vf-fedora-hibernation](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix))
+    ([linux-hibernation-fix](https://github.com/accaderi/linux-hibernation-fix))
     is installed: should the hibernation or the resume fail, the autosave
     offered at the next login is what was open a moment before.
 - No snapshot is taken while a load or restore is running.
@@ -534,7 +533,7 @@ This tool then helps in two ways:
 
 How to try a new kernel step by step, why a test hibernation alone is not
 enough, and how to find which driver hangs:
-[After a kernel or driver update](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix#after-a-kernel-or-driver-update)
+[After a kernel or driver update](https://github.com/accaderi/linux-hibernation-fix#after-a-kernel-or-driver-update)
 in the hibernation fix's README.
 
 ## Videos in every tab (browser extension)
@@ -610,7 +609,7 @@ window gives back about 100 MiB, in one step 20-30 s later (measured); the
 desktop shown instead costs about 45 MiB.
 
 A small gain that takes half a minute, so
-[hibernate-prepare](https://github.com/accaderi/msi-bravo15-c7vf-fedora-hibernation-fix)
+[hibernate-prepare](https://github.com/accaderi/linux-hibernation-fix)
 asks for it only when the image would not fit otherwise: it minimizes the
 windows, waits, and decides again. They come back after waking, in the same
 order. The setting `hibernate_minimize` (off by default; a tick box on the
