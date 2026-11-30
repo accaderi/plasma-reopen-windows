@@ -19,6 +19,8 @@ for d in google-chrome chromium BraveSoftware/Brave-Browser vivaldi microsoft-ed
     rm -fv "$HOME/.config/$d/NativeMessagingHosts/org.plasma_reopen_windows.browser.json"
 done
 echo "Remove the extension \"Reopen Windows: videos\" in the browser too (chrome://extensions)."
+rm -fv "$HOME/.local/share/icons/hicolor/scalable/apps/reopenwindows.svg"
+kpackagetool6 -t Plasma/Applet -r org.plasma_reopen_windows.widget 2>/dev/null || true
 kbuildsycoca6 2>/dev/null || true
 read -r -p "Also delete settings and the saved session (~/.config/plasma-reopen-windows.conf, ~/.local/state/plasma-reopen-windows)? [y/N] " a
 [ "$a" = y ] || [ "$a" = Y ] && rm -rfv "$HOME/.config/plasma-reopen-windows.conf" "$HOME/.local/state/plasma-reopen-windows"

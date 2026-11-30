@@ -84,6 +84,31 @@ JSON
     BROWSERS="$BROWSERS $d"
 done
 
+# the app's own line icon (follows the colour scheme, light or dark)
+# (no dash in its name: Plasma shortens a name it does not find at the dashes, and
+# "plasma-reopen-windows" became Breeze's coloured "plasma" icon)
+rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/plasma-reopen-windows.svg"
+install -D -m 644 icons/reopenwindows.svg "$HOME/.local/share/icons/hicolor/scalable/apps/reopenwindows.svg"
+gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+
+# panel widget "Reopen Windows" (best placed right next to the system tray)
+WIDGET=no
+if command -v kpackagetool6 >/dev/null; then
+    W=$(mktemp -d)
+    cp -r plasmoid "$W/"
+    sed -i "s|@BIN@|$BIN|; s|@SETTINGS@|$HOME/.local/bin/plasma-reopen-windows-settings|" "$W/plasmoid/contents/ui/main.qml"
+    if kpackagetool6 -t Plasma/Applet -s org.plasma_reopen_windows.widget >/dev/null 2>&1; then
+        kpackagetool6 -t Plasma/Applet -u "$W/plasmoid" >/dev/null && WIDGET=yes
+    else
+        kpackagetool6 -t Plasma/Applet -i "$W/plasmoid" >/dev/null && WIDGET=yes
+    fi
+    rm -rf "$W"
+fi
+
+# keyboard shortcut for Save & Shut Down (only if free and none set yet)
+kbuildsycoca6 2>/dev/null || true
+SHORTCUT=$("$BIN" shortcut 2>/dev/null || true)
+
 # settings file: current explanations, your values kept (old file: .old)
 "$BIN" config upgrade
 update-desktop-database "$APPS" 2>/dev/null || true
@@ -97,6 +122,11 @@ else
     echo "Arch: sudo pacman -S pyside6, Debian/Ubuntu: sudo apt install python3-pyside6.qtwidgets); then run this again."
 fi
 echo "Try it without powering off:  $BIN save   (then: $BIN restore)"
+[ -n "$SHORTCUT" ] && echo "Save & Shut Down shortcut: $SHORTCUT (change it in System Settings > Keyboard > Shortcuts)."
+if [ "$WIDGET" = yes ]; then
+    echo "Panel widget: right click on the panel > Add or Manage Widgets > \"Reopen Windows\","
+    echo "  drag it next to the system tray (a new widget is listed after a new login)."
+fi
 if [ -n "$BROWSERS" ]; then
     echo "Browser extension (every video of every tab):$BROWSERS can use it once you add it:"
     echo "  in the browser open chrome://extensions, switch on Developer mode, Load unpacked,"

@@ -1643,7 +1643,7 @@ class Main(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Reopen Windows")
-        self.setWindowIcon(QIcon.fromTheme("view-restore"))
+        self.setWindowIcon(QIcon.fromTheme("reopenwindows", QIcon.fromTheme("view-restore")))
         self.ui_state = read_ui_state()
         self.resize(*self.ui_state.get("size", [1000, 700]))
         body = QWidget()

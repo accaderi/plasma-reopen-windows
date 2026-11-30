@@ -1,0 +1,19 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "accaderi"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Save and bring back your windows: Save & Shut Down, Save Now, autosave, profiles, Undo",
+        "Icon": "reopenwindows",
+        "Id": "org.plasma_reopen_windows.widget",
+        "License": "MIT",
+        "Name": "Reopen Windows",
+        "Version": "1.6",
+        "Website": "https://github.com/accaderi/plasma-reopen-windows"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

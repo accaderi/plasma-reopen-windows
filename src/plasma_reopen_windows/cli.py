@@ -42,7 +42,7 @@ import subprocess
 import sys
 import time
 from .apps import ignored, power
-from .config import CFG, CONF, SETTINGS, STATE, conf_set, conf_template, conf_upgrade, log, notify
+from .config import CFG, CONF, LOG, SETTINGS, STATE, conf_set, conf_template, conf_upgrade, log, notify
 from .kwin import KWin
 from .session import do_restore, do_save
 
@@ -286,6 +286,38 @@ def stopped(signum, _frame):
     sys.exit(128 + signum)
 
 
+def widget_status():
+    """What the panel widget shows: the newest autosave, the profiles, what
+    Undo would take back, whether something is running, the last log line."""
+    import shutil
+    from . import autosave, profiles
+    snap = autosave.read(0)
+    try:
+        with open(autosave.LOCK) as f:
+            pid = f.read().strip()
+        busy = pid.isdigit() and os.path.exists("/proc/" + pid)
+    except OSError:
+        busy = False
+    last = ""
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(LOG) - 4096))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+            last = lines[-1] if lines else ""
+    except OSError:
+        pass
+    undo = profiles.undo_action()
+    point = profiles.undo_point() if undo else None
+    return {"autosave": autosave.describe(snap) if snap else None,
+            "session": os.path.exists(STATE),
+            "profiles": [p["name"] for p in profiles.all_profiles() if not p.get("auto")],
+            "undo": undo, "undo_name": (point or {}).get("name"),
+            "busy": busy, "update": bool(shutil.which("pkcon")),
+            "settings": bool(shutil.which("plasma-reopen-windows-settings") or os.path.exists(
+                os.path.expanduser("~/.local/bin/plasma-reopen-windows-settings"))),
+            "last": last}
+
+
 def main():
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, stopped)
@@ -357,6 +389,12 @@ def main():
             from gi.repository import Gio
             from .media import watch_late
             watch_late(Gio.bus_get_sync(Gio.BusType.SESSION, None))
+        elif cmd == "shortcut":              # install.sh: Meta+Shift+End for Save & Shut Down, if free
+            from .shortcuts import set_launch_shortcut
+            print(set_launch_shortcut("plasma-reopen-windows-shutdown.desktop", "Save & Shut Down",
+                                      "Meta+Shift+End"))
+        elif cmd == "widget":                # the panel widget's status, as JSON
+            print(json.dumps(widget_status()))
         elif cmd == "front":                 # used by the settings app: show its window
             front(show=True)
         elif cmd == "config":

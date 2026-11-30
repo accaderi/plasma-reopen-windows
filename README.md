@@ -171,6 +171,8 @@ Installs for your user only, no root needed:
   Restart" where PackageKit is installed (`pkcon`; Fedora, openSUSE, Ubuntu, ...)
 - `~/.config/autostart/plasma-reopen-windows-restore.desktop`: restores at login
 - `~/.config/plasma-reopen-windows.conf`: settings, all commented out
+- the panel widget "Reopen Windows" (`~/.local/share/plasma/plasmoids/`), its
+  icon, and the shortcut Meta+Shift+End for Save & Shut Down (if free)
 - the browser extension's files in `~/.local/share/plasma-reopen-windows/browser-extension/`,
   and its helper `~/.local/bin/plasma-reopen-windows-browser-host`, made known
   to the Chromium-based browsers set up for your user; the extension itself is
@@ -190,9 +192,12 @@ plasma-reopen-windows restore   # opens them again
   then the computer shuts down or restarts.
 - After the next login, wait 10–30 s: the apps start one after another and
   the windows move into place.
-- Want a key for it? System Settings → Keyboard → Shortcuts → Add
-  Application → Save & Shut Down. KDE warns if the keys are taken. There is
-  no shortcut by default.
+- **Meta+Shift+End** is Save & Shut Down from anywhere. `install.sh` sets it
+  only when those keys are free and the entry has no shortcut yet; change it
+  in System Settings → Keyboard → Shortcuts (it is listed there like any
+  application's).
+- **Panel widget** "Reopen Windows" (two windows with a circular arrow): see
+  [The panel widget](#the-panel-widget).
 - The normal **Shut Down** in the menu is unchanged and does not save
   anything: Plasma starts closing windows before any tool can step in.
 - Recommended: System Settings → Session → Desktop Session → *When logging
@@ -208,10 +213,40 @@ plasma-reopen-windows restore   # opens them again
 
 ```bash
 plasma-reopen-windows status    # what is saved, changes nothing
+plasma-reopen-windows widget    # the panel widget's status (JSON), changes nothing
 plasma-reopen-windows windows   # open windows as the tool sees them (app ids for "exclude")
 plasma-reopen-windows save chrome konsole   # save and close only these (for testing)
 cat ~/.local/state/plasma-reopen-windows/log
 ```
+
+### The panel widget
+
+A small icon in the panel (put it next to the system tray, or at its end).
+A click opens a popup just as big as its content:
+
+- the last autosave (or "Working…" while something runs: the progress is in
+  the desktop notification, and the buttons are off meanwhile);
+- **Save & Shut Down**, the large button (it asks first when "Ask before
+  closing all apps" is on);
+- a row of icons, each with a tip when you point at it: Restore Last Autosave,
+  Undo the last load, **Load profile** (a menu of your profiles), Save &
+  Restart, Save & Update & Restart, the settings app.
+
+A right click has **Save Windows Now** besides Plasma's own entries.
+
+**Adding it**: `install.sh` installs it; then right click on the panel → Add
+or Manage Widgets → "Reopen Windows", and drag it where you want it (after
+the first install, a new login may be needed before it is listed).
+
+It is a panel widget, not a system tray entry, on purpose: the tray gives
+every entry its own header and the same large popup, which here would be
+mostly empty. Everything it does runs the command-line tool, as the menu
+entries do; it only reads the status (`plasma-reopen-windows widget`, every
+minute, every 3 s while its popup is open or something runs).
+
+Its icon is drawn in the panel's text colour. The same icon, in blue, is the
+settings app's (`~/.local/share/icons/hicolor/scalable/apps/reopenwindows.svg`;
+no dash in the name, or Plasma shortens it to Breeze's coloured "plasma" icon).
 
 ## The settings app
 

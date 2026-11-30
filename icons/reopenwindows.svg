@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <!-- Reopen Windows: two windows, the front one coming back (circular arrow).
+       Line icon in Breeze's blue (readable on dark and light; the panel widget draws
+       it in the panel's text colour). -->
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#3daee9; }</style>
+  <g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" style="color:#3daee9">
+    <!-- back window: only the parts not covered by the front one -->
+    <path d="M 7.5 11.5 H 4.5 Q 3.5 11.5 3.5 10.5 V 4.5 Q 3.5 3.5 4.5 3.5 H 13.5 Q 14.5 3.5 14.5 4.5 V 7.5"/>
+    <path d="M 3.5 5.5 H 14.5"/>
+    <!-- front window -->
+    <rect x="7.5" y="7.5" width="11" height="11" rx="1"/>
+    <path d="M 7.5 9.5 H 18.5"/>
+    <!-- circular arrow inside the front window: reopen -->
+    <path d="M 16 14 A 3 3 0 1 1 13 11"/>
+    <path d="M 11.9 9.8 L 13.2 11 L 11.9 12.2"/>
+  </g>
+</svg>
