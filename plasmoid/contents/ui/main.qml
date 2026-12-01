@@ -50,7 +50,7 @@ PlasmoidItem {
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: "Save Windows Now"
-            icon.name: "document-save"
+            icon.name: "document-save-symbolic"
             enabled: !root.busy
             onTriggered: root.run("autosave now")
         }
@@ -111,10 +111,15 @@ PlasmoidItem {
     }
 
     // just as big as its content
+    // icons: the "-symbolic" (line) variants; at 170 % scaling Breeze drew the
+    // update icon from its coloured 48 px app icon
     fullRepresentation: Item {
         // as wide as the row of icons needs (the text wraps to it)
         Layout.minimumWidth: Math.max(Kirigami.Units.gridUnit * 15, iconRow.implicitWidth + Kirigami.Units.largeSpacing * 2)
         Layout.preferredWidth: Layout.minimumWidth
+        // never wider: Plasma remembers a popup's size per panel, and kept an
+        // older, wider one on two of three panels (measured: 560 instead of 304)
+        Layout.maximumWidth: Layout.minimumWidth
         Layout.minimumHeight: column.implicitHeight
         Layout.preferredHeight: column.implicitHeight
         Layout.maximumHeight: column.implicitHeight
@@ -138,7 +143,7 @@ PlasmoidItem {
             PlasmaComponents.Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                icon.name: "system-shutdown"
+                icon.name: "system-shutdown-symbolic"
                 text: "Save & Shut Down"
                 enabled: !root.busy
                 onClicked: root.run("shutdown")
@@ -153,21 +158,21 @@ PlasmoidItem {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 0
                 IconAction {
-                    icon.name: "document-revert"
+                    icon.name: "document-revert-symbolic"
                     tip: root.status.autosave ? "Restore Last Autosave (" + root.status.autosave + ")"
                                               : "Restore Last Autosave (none yet)"
                     enabled: !root.busy && !!root.status.autosave
                     onClicked: root.run("autosave restore ask")
                 }
                 IconAction {
-                    icon.name: "edit-undo"
+                    icon.name: "edit-undo-symbolic"
                     tip: root.status.undo ? "Undo the last " + root.status.undo : "Undo (nothing to undo)"
                     enabled: !root.busy && !!root.status.undo
                     onClicked: root.run("profile undo")
                 }
                 IconAction {
                     id: profilesButton
-                    icon.name: "project-open"
+                    icon.name: "project-open-symbolic"
                     tip: (root.status.profiles || []).length ? "Load a profile…" : "Load a profile (none saved yet)"
                     enabled: !root.busy && (root.status.profiles || []).length > 0
                     onClicked: profileMenu.popup(profilesButton, 0, profilesButton.height)
@@ -178,7 +183,7 @@ PlasmoidItem {
                             delegate: PlasmaComponents.MenuItem {
                                 required property string modelData
                                 text: modelData
-                                icon.name: "project-open"
+                                icon.name: "project-open-symbolic"
                                 onTriggered: root.run("profile load " + root.quote(modelData))
                             }
                             onObjectAdded: (index, object) => profileMenu.insertItem(index, object)
@@ -187,21 +192,21 @@ PlasmoidItem {
                     }
                 }
                 IconAction {
-                    icon.name: "system-reboot"
+                    icon.name: "system-reboot-symbolic"
                     tip: "Save & Restart"
                     enabled: !root.busy
                     onClicked: root.run("reboot")
                 }
                 IconAction {
                     visible: !!root.status.update
-                    icon.name: "system-software-update"
+                    icon.name: "system-software-update-symbolic"
                     tip: "Save & Update & Restart: downloads the updates first, then saves, installs them and restarts"
                     enabled: !root.busy
                     onClicked: root.run("update")
                 }
                 IconAction {
                     visible: !!root.status.settings
-                    icon.name: "configure"
+                    icon.name: "configure-symbolic"
                     tip: "Settings and profiles (the Reopen Windows app)"
                     onClicked: root.openSettings()
                 }

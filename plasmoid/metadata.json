@@ -11,7 +11,7 @@
         "Id": "org.plasma_reopen_windows.widget",
         "License": "MIT",
         "Name": "Reopen Windows",
-        "Version": "1.6",
+        "Version": "1.7",
         "Website": "https://github.com/accaderi/plasma-reopen-windows"
     },
     "KPackageStructure": "Plasma/Applet",
