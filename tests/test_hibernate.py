@@ -1,5 +1,4 @@
 """Windows minimized while hibernating: which ones, the wait, and back after."""
-import json
 import os
 import sys
 import tempfile

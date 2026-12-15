@@ -10,8 +10,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from .apps import FIREFOX, ORDER, close_only_apps, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, wait_closed
 from .browsers import BROWSER_APPS, CHROME_DIRS, bring_tab_to_front, live_tabs, match_titles, session_windows, tab_overlap, window_tabs, window_title
-from .audio import chosen_sink, default_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
-from .config import CFG, STATE, STATE_DIR, app_rule, log, notify, progress, rule_setting, seconds, setting
+from .audio import chosen_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
+from .config import CFG, STATE, app_rule, log, notify, progress, rule_setting, seconds, setting
 from .kwin import JS_PLACE, JS_RAISE, KWin
 from .media import Media, Unknown, mpris_players, same_video, similar, watch_later
 from .screens import annotate, target_geometry
