@@ -418,6 +418,9 @@ def relaunch(launches, kw=None):
                 except OSError as e:
                     log("firefox: %s" % e)
             files = [real_path(f) for f in spec.get("files", [])]
+            if spec["app"] in CHROME_DIRS:
+                from .browser_copy import clear_stale_lock
+                clear_stale_lock(os.path.expanduser(CHROME_DIRS[spec["app"]]))
             if spec.get("restore_session") and spec["app"] in CHROME_DIRS:
                 # Chrome-style browsers: restore the session put back for it,
                 # whatever "On startup" says (Firefox: resume_session_once above)

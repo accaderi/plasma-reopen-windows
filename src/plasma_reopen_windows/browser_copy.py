@@ -19,6 +19,7 @@ import glob
 import json
 import os
 import shutil
+import socket
 import struct
 import time
 import zipfile
@@ -27,6 +28,7 @@ from .config import STATE_DIR, log
 
 COPIES = os.path.join(STATE_DIR, "browser-sessions")
 REPLACED = os.path.join(COPIES, "replaced")
+HOST_NAMES = os.path.join(STATE_DIR, "host-names.json")   # the names this computer has had
 FIREFOX_FILES = ("sessionstore-backups/recovery.jsonlz4", "sessionstore.jsonlz4")
 # what Firefox reads at start, first found first: moved away before a put-back
 FIREFOX_DIRS = ("~/.config/mozilla/firefox", "~/.mozilla/firefox",
@@ -82,6 +84,69 @@ def running(lock):
         return True
 
 
+def remember_host_name():
+    """Note the computer's current name. Without a fixed name, Linux takes the
+    one the network gives, or "fedora"/"localhost" when there is none, so it
+    can change between sessions."""
+    names = known_host_names()
+    name = socket.gethostname()
+    if name in names:
+        return
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(HOST_NAMES + ".new", "w") as f:
+            json.dump((names + [name])[-20:], f)
+        os.replace(HOST_NAMES + ".new", HOST_NAMES)
+    except OSError as e:
+        log("host names: %s" % e)
+
+
+def known_host_names():
+    try:
+        with open(HOST_NAMES) as f:
+            names = json.load(f)
+        return [n for n in names if isinstance(n, str)]
+    except (OSError, ValueError):
+        return []
+
+
+def boot_time():
+    with open("/proc/stat") as f:
+        for line in f:
+            if line.startswith("btime "):
+                return int(line.split()[1])
+    return None
+
+
+def clear_stale_lock(user_dir):
+    """Remove a Chrome-style lock left by this computer under an earlier name.
+
+    The lock link reads "<computer name>-<pid>". With the current name, the
+    browser itself sees the process is gone and takes the profile back; with
+    another name it asks "profile in use on another computer" and does not
+    start. Removed only if the name is one this computer had (another computer
+    sharing the folder is never touched) and the lock is from before this boot
+    (no process from then is still running). Returns True if removed."""
+    lock = os.path.join(user_dir, "SingletonLock")
+    try:
+        target = os.readlink(lock)
+        made = os.lstat(lock).st_mtime
+    except OSError:
+        return False
+    host = target.rsplit("-", 1)[0]
+    booted = boot_time()
+    if (host == socket.gethostname() or host not in known_host_names()
+            or booted is None or made >= booted):
+        return False
+    for n in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+        try:
+            os.remove(os.path.join(user_dir, n))
+        except OSError:
+            pass
+    log("removed the lock %s left under this computer's earlier name %s" % (lock, host))
+    return True
+
+
 def sources(app, launch):
     """[(file to copy, where it goes back)] for one browser app."""
     out = []
@@ -103,6 +168,7 @@ def take(p, stamp=None):
     """Copy the session files of the browsers in profile/snapshot p; the
     record for p["browser_sessions"], or None if there is no browser."""
     stamp = stamp or "%d" % (time.time() * 1000)
+    remember_host_name()
     apps = {}
     for a in p.get("apps", []):
         files = []
@@ -126,7 +192,9 @@ def take(p, stamp=None):
 
 def browser_running(app, files):
     if app in CHROME_DIRS:
-        return running(os.path.join(os.path.expanduser(CHROME_DIRS[app]), "SingletonLock"))
+        user = os.path.expanduser(CHROME_DIRS[app])
+        clear_stale_lock(user)            # an earlier name's lock: its old number may now be another process
+        return running(os.path.join(user, "SingletonLock"))
     return any(running(os.path.join(os.path.dirname(f["to"]), "lock")) for f in files)
 
 
