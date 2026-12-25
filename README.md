@@ -4,36 +4,68 @@
 window with its tabs, every VS Code window, Konsole tabs in their folders,
 Dolphin, each on its screen, in its place, in the same order on top of each
 other. Like macOS's *"Reopen windows when logging back in"*, which KDE Plasma
-on Wayland does not do. The restart-proof alternative to hibernation.
+on Wayland does only in part so far, plus named profiles, a visual editor,
+autosave and undo. The restart-proof alternative to hibernation.
 
 Adds entries to the app menu: **Save & Shut Down**, **Save & Restart** and
 **Save & Update & Restart** (installs the system updates during the restart).
+
+<p align="center"><a href="https://youtu.be/PbAtl_iuqC4"><img src="docs/video-play.jpg" alt="Watch the video on YouTube: reopen all your windows after a restart on KDE Plasma" width="720"></a><br>
+<a href="https://youtu.be/PbAtl_iuqC4"><b>▶ Watch the video on YouTube (4 min)</b></a></p>
+
+<p align="center"><img src="docs/demo.gif" alt="Demo: one click on Save and Restart, the desktop is empty after the login, then every window comes back in its place" width="900"></p>
+
+```bash
+git clone https://github.com/accaderi/plasma-reopen-windows.git
+cd plasma-reopen-windows
+bash install.sh      # for your user only, no root needed
+```
+
+Details and the steps after installing: [Install](#install).
 
 ---
 
 ## Contents
 
-1. [Why](#why)
-2. [Hibernation or Save & Shut Down?](#hibernation-or-save--shut-down)
-3. [What comes back](#what-comes-back)
-4. [Tested on](#tested-on)
-5. [Install](#install)
-6. [Use](#use)
-7. [The settings app](#the-settings-app)
-8. [Profiles](#profiles)
-9. [Autosave](#autosave)
-10. [Save & Update & Restart](#save--update--restart)
-11. [Videos in every tab (browser extension)](#videos-in-every-tab-browser-extension)
-12. [Hibernation](#hibernation)
-13. [At login](#at-login)
-14. [Settings](#settings)
-15. [How it works](#how-it-works)
-16. [Troubleshooting](#troubleshooting)
-17. [Uninstall](#uninstall)
-18. [Development](#development)
-19. [License](#license)
+1. [Screenshots](#screenshots)
+2. [Why](#why)
+3. [Hibernation or Save & Shut Down?](#hibernation-or-save--shut-down)
+4. [What comes back](#what-comes-back)
+5. [Tested on](#tested-on)
+6. [Install](#install)
+7. [Use](#use)
+8. [The settings app](#the-settings-app)
+9. [Profiles](#profiles)
+10. [Autosave](#autosave)
+11. [Save & Update & Restart](#save--update--restart)
+12. [Videos in every tab (browser extension)](#videos-in-every-tab-browser-extension)
+13. [Hibernation](#hibernation)
+14. [At login](#at-login)
+15. [Settings](#settings)
+16. [How it works](#how-it-works)
+17. [Troubleshooting](#troubleshooting)
+18. [Uninstall](#uninstall)
+19. [Development](#development)
+20. [License](#license)
 
 ---
+
+## Screenshots
+
+![Two screens after the restart: browser windows, VS Code, Dolphin, KWrite and Konsole back in their places](docs/desktop.png)
+
+**After the restart**: every window on its screen, in its place, in the same order.
+
+![The settings app: a map of both screens with the windows of the profile Work](docs/profiles.png)
+
+**[Profiles](#profiles)**: save whole workspaces, edit them on a map of your screens, switch without a restart.
+
+| | |
+|---|---|
+| ![App menu with Save & Restart, Save Windows Now, Save & Shut Down, Save & Update & Restart, Restore Last Autosave](docs/menu.png) | ![Panel widget with the menu of profiles](docs/widget.png) |
+| **App menu**: type "save" | **[Panel widget](#the-panel-widget)**: load a profile from the panel |
+| ![Question at login: bring back the windows of the last autosave?](docs/autosave.png) | ![KWrite asks whether to save the changed document](docs/unsaved.png) |
+| **[Autosave](#autosave)**: after a crash, the next login offers your windows | **Unsaved documents**: nothing is killed, nothing restarts until you answer |
 
 ## Why
 
