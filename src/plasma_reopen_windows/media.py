@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 from gi.repository import GLib
 from .config import CFG, STATE_DIR, log
 
@@ -42,14 +43,18 @@ def mpris_players(bus):
             continue
         md = props.get("Metadata", {})
         length = md.get("mpris:length", 0)
+        url = md.get("xesam:url", "")
+        # a file without a title tag (VLC gives none then): its file name
+        title = md.get("xesam:title", "") or (
+            os.path.basename(urllib.parse.unquote(url[7:])) if url.startswith("file://") else "")
         try:
             pid = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                                 "GetConnectionUnixProcessID", GLib.Variant("(s)", (n,)),
                                 GLib.VariantType("(u)"), 0, 3000).unpack()[0]
         except GLib.Error:
             pid = 0
-        out.append({"bus": n, "title": md.get("xesam:title", ""), "trackid": md.get("mpris:trackid", ""),
-                    "url": md.get("xesam:url", ""), "pid": pid,
+        out.append({"bus": n, "title": title, "trackid": md.get("mpris:trackid", ""),
+                    "url": url, "pid": pid,
                     "position": props.get("Position", 0), "status": props.get("PlaybackStatus", ""),
                     "can_seek": props.get("CanSeek", False), "length": length, "live": length >= ENDLESS})
     return out

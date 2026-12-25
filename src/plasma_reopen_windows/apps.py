@@ -267,6 +267,8 @@ def recent_file(app, caption):
     name = name.strip().lstrip("*").strip()
     if not name or name.lower() == app.split(".")[-1].lower():
         return None
+    # Gwenview adds the picture's size and zoom: "photo.jpg - 1920x1080 - 100%"
+    names = (name, re.sub(r" - \d+\s?[x×]\s?\d+( - \d+\s?%)?$", "", name))
     try:
         root = ET.parse(os.path.expanduser("~/.local/share/recently-used.xbel")).getroot()
     except (OSError, ET.ParseError):
@@ -277,7 +279,7 @@ def recent_file(app, caption):
         if not href.startswith("file://"):
             continue
         path = urllib.parse.unquote(href[7:])
-        if os.path.basename(path) != name or not os.path.exists(path):
+        if os.path.basename(path) not in names or not os.path.exists(path):
             continue
         apps = [a.get("name", "") for a in b.iter() if a.tag.endswith("application")]
         if not any(app.split(".")[-1].lower() in a.lower() for a in apps):
