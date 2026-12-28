@@ -338,7 +338,8 @@ done with the command line; the app only reads and writes the same files.
   previous version is shown as unsaved edits, to keep with Save changes or
   drop with Discard changes (which then reloads the saved version onto the
   screens, so the window and the screens always show the same). Every button explains itself in a tooltip. After
-  a command, the app comes back on top.
+  a command, the app comes back on top. Closed while a command runs, the window
+  only disappears; the command finishes.
 - **Settings**: every setting with its explanation; the file's comments are kept.
 - **Where to show it**: per entry (Save & Shut Down, Save & Restart, Save &
   Update & Restart, each
@@ -714,6 +715,8 @@ windows in place"): that is when it is done. The same appears when a profile
 or an autosave is loaded from the app menu; the settings app shows it in its
 own window instead.
 
+### Which sound output is used
+
 The sound output that comes back is the one in use when the windows were
 saved: a monitor by its name, Bluetooth and the laptop by their device name.
 If it is not there (a monitor unplugged, a speaker off), the sound stays
@@ -721,6 +724,21 @@ where it is. When the output in use is only standing in for the one
 you chose (after a restart a monitor's output can come back under another
 port number, and the sound system then falls back to the laptop speaker),
 the one you chose is saved, not the stand-in.
+
+What plays when that output is not there is decided by the sound system
+(WirePlumber, read in its rules of version 0.5.19): it remembers the outputs you
+selected, newest first, and uses the first one that is there. For example:
+
+| What happens | Where the sound goes |
+|---|---|
+| Nothing was ever selected | the output the system ranks highest, often a monitor |
+| You selected the monitor, later the Bluetooth speaker | the speaker; when it is off, the monitor; the speaker again when it connects |
+| A new Bluetooth speaker connects | the sound stays where it is; select the speaker once, and it comes first from then on |
+| You select the monitor while the speaker is off | now the monitor comes first: the speaker does not take over when it connects, until you select it again |
+
+While videos are put back, all outputs are muted for a moment (`mute_max`). If
+the command is stopped halfway, the next autosave, login or load turns the ones
+it muted on again; outputs you muted yourself stay muted.
 
 ## Settings
 
@@ -845,6 +863,7 @@ file needs the profile, which only a running Firefox tells).
 | An app you did not open (Spectacle, the settings app) starts at login | Plasma's own session restore started it (its list: `~/.local/state/plasmasessionrestorestaterc`): choose *Start with an empty session* (see Use) |
 | "Update cancelled: the new kernel needs about N MB on /boot" | `/boot` is full of old kernels (on Fedora about 200 MB each with its boot image; a 1 GB `/boot` holds three plus the rescue one). Remove the oldest kernel (`sudo dnf remove kernel*-<old version>`, never the running one, `uname -r`) and keep two from now on: add `installonly_limit=2` under `[main]` in `/etc/dnf/dnf.conf` |
 | "Update cancelled: the updates could not be downloaded" | no network, or another update is running (Discover): wait and try again; the log has pkcon's last lines |
+| No sound after a restart, the output is shown as muted | versions before 1.0.1 could leave the outputs muted when the settings app was closed during a load, and the sound system remembers that. Turn them on once in the volume applet, and update |
 | Bluetooth speaker or headset silent after login, or sounds like a phone call | an app that records (OBS, DaVinci Resolve, video calls) is using the speaker's built-in microphone, which forces it into headset mode. Pick the laptop microphone as default input (speaker icon → microphone), then reconnect the speaker. To stop the automatic switch for good, see below |
 | DaVinci Resolve hangs at "Loading Projects" | same cause: its audio input is the Bluetooth device's microphone. Fix as above; it is not caused by this tool |
 

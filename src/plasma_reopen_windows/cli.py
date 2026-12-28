@@ -364,6 +364,9 @@ def main():
     if loading:
         from .autosave import mark_busy
         mark_busy()
+    if loading or cmd == "autosave":
+        from .audio import unmute_left
+        unmute_left()
     if acting:
         try:
             front(above=True)

@@ -1662,6 +1662,7 @@ class Main(QMainWindow):
         self.procs = []
         # progress of the command running now: step text with count and countdown, and a bar
         self.busy, self.cur, self.saved_buttons = False, {}, {}
+        self.closing = False
         self.step = QLabel()
         self.bar = QProgressBar()
         self.bar.setMaximumWidth(220)
@@ -1690,6 +1691,7 @@ class Main(QMainWindow):
     def come_back(self):
         """Started a second time: this window to the front (on Wayland only
         KWin may do that, so the command-line tool asks it)."""
+        self.closing = False         # closed while a command was running, and opened again
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -1719,6 +1721,13 @@ class Main(QMainWindow):
                            "profile": prof.picker.currentData() if prof.current else None}, f)
         except OSError:
             pass
+        if self.busy:
+            # ending the app would kill the running command halfway (measured
+            # 2026-12-28: the sound stayed off): only hidden until it is done
+            self.closing = True
+            self.hide()
+            event.ignore()
+            return
         event.accept()
 
     def show_page(self, i):
@@ -1792,6 +1801,9 @@ class Main(QMainWindow):
                 text = "%s: %s" % (normal[-1]["notice"], normal[-1]["text"]) if normal[-1].get("text") else normal[-1]["notice"]
             self.status(text, 15000)
             self.procs.remove(proc)
+            if self.closing and not quiet:
+                QApplication.quit()
+                return
             if done:
                 done()
         proc.readyReadStandardOutput.connect(read)

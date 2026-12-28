@@ -10,6 +10,10 @@ from .config import STATE_DIR, log
 # the output last chosen (by you, or put back by this tool): saved instead of
 # a fallback the sound system picked because the chosen one was not there
 CHOSEN = os.path.join(STATE_DIR, "sound-chosen.json")
+# the outputs muted by this tool now, and by which process: the sound system
+# remembers a muted output, so one left muted by a process that was killed
+# stays silent after every restart (measured 2026-12-28)
+MUTED = os.path.join(STATE_DIR, "sound-muted.json")
 
 
 def sinks():
@@ -44,6 +48,52 @@ def wait_for_quiet(least=3, most=8):
         time.sleep(0.5)
 
 
+def process_mark(pid):
+    """Names a process across restarts, or "" when it is not there."""
+    try:
+        with open("/proc/%d/stat" % pid) as f, open("/proc/sys/kernel/random/boot_id") as b:
+            return b.read().strip() + " " + f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def noted():
+    try:
+        with open(MUTED) as f:
+            d = json.load(f)
+        return {"names": list(d["names"]), "pid": int(d["pid"]), "mark": d["mark"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"names": [], "pid": 0, "mark": ""}
+
+
+def note(names, own=True):
+    """Remember the muted outputs (own: this process turns them on again)."""
+    try:
+        if not names:
+            if os.path.exists(MUTED):
+                os.remove(MUTED)
+            return
+        os.makedirs(STATE_DIR, exist_ok=True)
+        pid = os.getpid() if own else 0
+        with open(MUTED + ".tmp", "w") as f:
+            json.dump({"names": sorted(set(names)), "pid": pid, "mark": process_mark(pid) if own else ""}, f)
+        os.replace(MUTED + ".tmp", MUTED)
+    except OSError as e:
+        log("muted outputs not noted: %s" % e)
+
+
+def unmute_left():
+    """Turn on again what a process of this tool muted that was killed before
+    it could do so. Outputs that are not there now stay noted."""
+    d = noted()
+    if not d["names"] or (d["mark"] and process_mark(d["pid"]) == d["mark"]):
+        return                       # nothing, or it is still at work
+    there = [n for n in d["names"] if n in {s["name"] for s in sinks()}]
+    if there:
+        log("sound was left off by a stopped command: %s" % ", ".join(there))
+        unmute_outputs(there)
+
+
 def mute_outputs(quiet=False):
     """Mute every sound output that is not muted yet; returns their names.
     Names, not ids: an output that reconnects (Bluetooth) gets a new id."""
@@ -51,6 +101,7 @@ def mute_outputs(quiet=False):
     for s in sinks():
         r = subprocess.run(["wpctl", "get-volume", str(s["id"])], capture_output=True, text=True, check=False)
         if "MUTED" not in r.stdout:
+            note(noted()["names"] + [s["name"]])        # first: it may be killed any time
             subprocess.run(["wpctl", "set-mute", str(s["id"]), "1"], check=False)
             names.append(s["name"])
     if names and not quiet:
@@ -62,9 +113,13 @@ def unmute_outputs(names):
     """Unmute the outputs muted by mute_outputs, under their current ids."""
     if not names:
         return
+    done = set()
     for s in sinks():
         if s["name"] in names:
             subprocess.run(["wpctl", "set-mute", str(s["id"]), "0"], check=False)
+            done.add(s["name"])
+    # one that disappeared meanwhile (a monitor asleep) is turned on later
+    note([n for n in noted()["names"] if n not in done], own=False)
     log("sound on again")
 
 

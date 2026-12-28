@@ -63,5 +63,56 @@ class TestChosenOutput(unittest.TestCase):
             self.assertEqual(audio.configured_sink_name(), "alsa_output.x")
 
 
+class TestLeftMuted(unittest.TestCase):
+    """A command killed while the sound was off (measured 2026-12-28: the
+    settings app was closed 6 s into a load, all outputs stayed muted)."""
+
+    def setUp(self):
+        self.muted, self.there = set(), ["lg", "philips"]
+        for p in (mock.patch.object(audio, "sinks", side_effect=lambda: [
+                    {"id": n, "name": n, "nick": n, "description": n} for n in self.there]),
+                  mock.patch.object(audio.subprocess, "run", side_effect=self.run_wpctl),
+                  mock.patch.object(audio, "log")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(audio.note, [])
+
+    def run_wpctl(self, cmd, **kw):
+        if cmd[1] == "set-mute":
+            (self.muted.add if cmd[3] == "1" else self.muted.discard)(cmd[2])
+        return mock.Mock(stdout="Volume: 0.5" + (" [MUTED]" if cmd[2] in self.muted else ""))
+
+    def killed(self):
+        d = audio.noted()
+        with mock.patch.object(audio, "process_mark", return_value="gone"):
+            audio.note(d["names"])
+
+    def test_normal_end_leaves_nothing(self):
+        audio.unmute_outputs(audio.mute_outputs())
+        self.assertEqual((self.muted, os.path.exists(audio.MUTED)), (set(), False))
+
+    def test_killed_command_is_repaired(self):
+        self.muted = {"philips"}                    # muted by you: stays so
+        audio.mute_outputs()
+        self.killed()
+        audio.unmute_left()
+        self.assertEqual((self.muted, os.path.exists(audio.MUTED)), ({"philips"}, False))
+
+    def test_running_command_is_left_alone(self):
+        audio.mute_outputs()
+        audio.unmute_left()
+        self.assertEqual(self.muted, {"lg", "philips"})
+
+    def test_monitor_asleep_is_turned_on_later(self):
+        audio.mute_outputs()
+        self.killed()
+        self.there = ["philips"]
+        audio.unmute_left()
+        self.assertEqual(self.muted, {"lg"})
+        self.there = ["lg", "philips"]
+        audio.unmute_left()
+        self.assertEqual((self.muted, os.path.exists(audio.MUTED)), (set(), False))
+
+
 if __name__ == "__main__":
     unittest.main()
