@@ -17,7 +17,8 @@ import re
 import shlex
 import sqlite3
 from gi.repository import Gio, GLib
-from .apps import DOC_APPS, FIREFOX, command_with_file, desktop_info, recent_file
+from .apps import DOC_APPS, FIREFOX, command_with_file, desktop_info, doc_file
+from .konsole import Tabs, read_splits
 
 DOLPHIN = {"org.kde.dolphin", "dolphin"}
 KONSOLE = {"org.kde.konsole", "konsole"}
@@ -49,19 +50,22 @@ def konsole_windows(bus, pid):
             current = _call(bus, service, win, "org.kde.konsole.Window", "currentSession", None, "(i)")[0]
         except GLib.Error:
             continue
-        tabs, title = [], ""
+        tabs, title, folders = Tabs(), "", {}
         for s in sessions:
             path = "/Sessions/" + s
             try:
                 shell = _call(bus, service, path, "org.kde.konsole.Session", "processId", None, "(i)")[0]
                 fg = _call(bus, service, path, "org.kde.konsole.Session", "foregroundProcessId", None, "(i)")[0]
                 tabs.append(os.readlink("/proc/%d/cwd" % (fg if fg > 0 else shell)))
+                folders[s] = tabs[-1]
                 if int(s) == current:
                     title = _call(bus, service, path, "org.kde.konsole.Session", "title", GLib.Variant("(i)", (1,)),
                                   "(s)")[0]
             except (GLib.Error, OSError, ValueError):
                 continue
         if tabs:
+            if len(tabs) > 1:
+                tabs.splits = read_splits(bus, service, win, sessions, folders)
             out.append((title, tabs))
     return out
 
@@ -80,8 +84,25 @@ def recent_folders(agents=("org.kde.dolphin", "dolphin")):
     return out + [os.path.expanduser("~")]
 
 
+def dolphin_split(bus, service, path):
+    """"right" or "left" (the side in front) if the window has one tab and it
+    is a split view, else None. With more tabs Dolphin does not tell which
+    folders belong together."""
+    def action(name, prop):
+        return _call(bus, service, path + "/actions/" + name, "org.freedesktop.DBus.Properties", "Get",
+                     GLib.Variant("(ss)", ("org.qtproject.Qt.QAction", prop)), "(v)")[0]
+    try:
+        if not action("popout_split_view", "enabled") or action("activate_next_tab", "enabled"):
+            return None
+        # "Pop out Left View" (in other languages the side is not known)
+        return "left" if "left" in action("popout_split_view", "text").lower() else "right"
+    except GLib.Error:
+        return None
+
+
 def dolphin_windows(bus, pid, candidates):
-    """[[folder, ...] open in each window] of a Dolphin process."""
+    """[(window title, [folder, ...] open in it, its split view)] of a Dolphin
+    process."""
     service = "org.kde.dolphin-%d" % pid
     out = []
     for n in range(1, 30):
@@ -95,7 +116,12 @@ def dolphin_windows(bus, pid, candidates):
                 break
             continue                 # numbers of closed windows are not reused
         if found:
-            out.append(found)
+            try:
+                title = _call(bus, service, path, "org.freedesktop.DBus.Properties", "Get",
+                              GLib.Variant("(ss)", ("org.qtproject.Qt.QWidget", "windowTitle")), "(v)")[0]
+            except GLib.Error:
+                title = ""
+            out.append((title, found, dolphin_split(bus, service, path)))
     return out
 
 
@@ -142,16 +168,21 @@ def details(bus, wins, files):
                     if w:
                         left.remove(w)
                         out[w["id"]] = {"tabs": tabs}
+                        if tabs.splits:
+                            out[w["id"]]["splits"] = tabs.splits
         elif app in DOLPHIN:
             cands = recent_folders()
             for pid in {w["pid"] for w in ws}:
                 left = [w for w in ws if w["pid"] == pid]
-                for folders in dolphin_windows(bus, pid, cands):
-                    w = next((w for w in left if any(_folder_in_caption(f, w["caption"]) or
+                for title, folders, split in dolphin_windows(bus, pid, cands):
+                    w = next((w for w in left if title and w["caption"].rsplit(" — ", 1)[0] == title), None) or \
+                        next((w for w in left if any(_folder_in_caption(f, w["caption"]) or
                                                      w["caption"].startswith(f) for f in folders)), None)
                     if w:
                         left.remove(w)
                         out[w["id"]] = {"folders": folders}
+                        if split and len(folders) <= 2:
+                            out[w["id"]]["split"] = split
         elif app in VSCODE:
             folders = vscode_folders(app)
             for w in ws:
@@ -161,7 +192,7 @@ def details(bus, wins, files):
                     out[w["id"]] = {"folder": f}
         else:
             for w in ws:
-                f = recent_file(app, w["caption"]) if app in DOC_APPS else None
+                f = doc_file(app, w) if app in DOC_APPS else None
                 if not f and len(ws) == 1 and len(files.get(w["pid"], [])) == 1:
                     f = files[w["pid"]][0]          # a player with one file open
                 if f:
@@ -209,18 +240,46 @@ def browser_window(w, desktop, base):
     return spec
 
 
+def dolphin_tabs(w, desktop, base):
+    """The window with exactly its tabs (see dolphin.py)."""
+    panes, front = w["panes"], w.get("active_tab") or 0
+    side = w.get("split")
+    if side is None and 0 <= front < len(panes) and len(panes[front]) == 2:
+        # the side in front gave the window its title
+        side = "left" if _folder_in_caption(panes[front][0], w.get("caption", "")) else "right"
+    spec = {"app": w["app"], "desktop": desktop, "panes": panes, "active_tab": front,
+            "cmd": base + ["--new-window"] + ["--split"] * (len(panes[0]) == 2) +
+            [Gio.File.new_for_path(f).get_uri() for f in panes[0]], "what": "with %d tabs" % len(panes)}
+    if side and os.path.basename(panes[front][0]) != os.path.basename(panes[front][-1]):
+        spec["front"] = panes[front][0 if side == "left" else -1]
+    return spec
+
+
 def command(w, desktop):
     """A start spec (see apps.relaunch) that opens this one window again, or None."""
     app = w["app"]
     if w.get("tabs"):
-        return {"app": app, "konsole": [w["tabs"]], "what": "with %d tabs" % len(w["tabs"])}
+        spec = {"app": app, "konsole": [w["tabs"]], "what": "with %d tabs" % len(w["tabs"])}
+        if w.get("splits"):
+            spec["konsole_splits"] = [w["splits"]]
+        return spec
     base = exec_args(desktop)
     if not base:
         return None
     if w.get("urls"):
         return browser_window(w, desktop, base)
+    elif w.get("panes"):
+        return dolphin_tabs(w, desktop, base)
     elif w.get("folders"):
-        cmd = base + ["--new-window"] + [Gio.File.new_for_path(f).get_uri() for f in w["folders"]]
+        # Dolphin shows the last one: the folder that was in front
+        folders = sorted(w["folders"], key=lambda f: _folder_in_caption(f, w.get("caption", "")) or False)
+        split = w.get("split") if len(folders) <= 2 else None
+        if split:                    # (left, right); one folder: the same on both sides
+            folders = [folders[0], folders[-1]]
+            if split == "left":
+                folders.reverse()
+        cmd = base + ["--new-window"] + ["--split"] * bool(split) + [Gio.File.new_for_path(f).get_uri()
+                                                                     for f in folders]
         what = "with %d folders" % len(w["folders"])
     elif w.get("folder"):
         cmd = base + ["--new-window", w["folder"]]
@@ -230,4 +289,7 @@ def command(w, desktop):
         what = w["file"]
     else:
         return None
-    return {"app": app, "desktop": desktop, "cmd": cmd, "what": what} if cmd else None
+    spec = {"app": app, "desktop": desktop, "cmd": cmd, "what": what} if cmd else None
+    if spec and w.get("folders") and split == "left" and folders[0] != folders[1]:
+        spec["front"] = folders[0]   # Dolphin starts with the right side in front
+    return spec

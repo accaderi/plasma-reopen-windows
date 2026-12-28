@@ -8,13 +8,15 @@ import subprocess
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
-from .apps import FIREFOX, ORDER, close_only_apps, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, wait_closed
+from .apps import CLOSE_ONLY, FIREFOX, ORDER, close_only_apps, end_app, firefox_profiles, app_kind, app_name, find_desktop, ignored, konsole_tabs, launch_spec, quit_app, real_path, relaunch, user_pids, wait_closed
 from .browsers import BROWSER_APPS, CHROME_DIRS, bring_tab_to_front, live_tabs, match_titles, session_windows, tab_overlap, window_tabs, window_title
 from .audio import chosen_sink, mute_outputs, set_sound_output, unmute_outputs, wait_for_quiet
 from .config import CFG, STATE, app_rule, log, notify, progress, rule_setting, seconds, setting
 from .kwin import JS_PLACE, JS_RAISE, KWin
 from .media import Media, Unknown, mpris_players, same_video, similar, watch_later
 from .screens import annotate, target_geometry
+
+DOLPHIN = {"org.kde.dolphin", "dolphin"}
 
 
 # ---- save --------------------------------------------------------------------
@@ -60,9 +62,9 @@ def snapshot(kw, only=None):
             "tabs": window_tabs(kw.bus, apps, ff)}
 
 
-def close_apps(kw, apps, konsole, files, what="Shutdown"):
+def close_apps(kw, apps, konsole, files, what="Shutdown", undo=relaunch):
     """Quit apps as a whole, in a safe order. Returns their launch specs, or None
-    if one did not close (then the ones closed so far are started again)."""
+    if one did not close (then undo starts the ones closed so far again)."""
     launches = []
     timeout = int(CFG.get("close_timeout"))
     for n, app in enumerate(sorted(apps, key=lambda a: ORDER[app_kind(a)])):
@@ -78,7 +80,7 @@ def close_apps(kw, apps, konsole, files, what="Shutdown"):
             log("cancelled: %s did not close within %d s" % (app, limit))
             notify("%s cancelled" % what, "%s did not close (maybe it asks to save something). "
                    "Close it yourself, then try again. Reopening the apps closed so far." % app, critical=True)
-            relaunch(launches)
+            undo(launches + [launch] if launch and undo is not relaunch else launches)
             return None
         log("closed %s" % app)
         if launch:
@@ -88,22 +90,107 @@ def close_apps(kw, apps, konsole, files, what="Shutdown"):
     return launches
 
 
+def close_apps_remote(kw, st, remote):
+    """Like close_apps, but an app that stays open does not end the shutdown:
+    the others are closed first, then all open ones are listed together and
+    somebody decides from outside (remote.py). An app started twice is listed
+    twice, one entry per process. None if cancelled (then what was closed is
+    back in its place)."""
+    apps, konsole, files = st["apps"], st["konsole"], st["files"]
+    launches, still = [], {}
+    timeout = int(CFG.get("close_timeout"))
+    for app in sorted(apps, key=lambda a: ORDER[app_kind(a)]):
+        own = app_rule(app, "close")
+        kind, ws = app_kind(app), apps[app]
+        launch = launch_spec(app, kind, ws, konsole, files)
+        pids = quit_app(kw, app, kind, ws)
+        if wait_closed(kw, app, kind, ws, pids, timeout if own is None else own):
+            log("closed %s" % app)
+        else:
+            log("remote: %s stays open" % app)
+            for pid in pids:
+                mine = [w for w in ws if w["pid"] == pid]
+                still[app if len(pids) == 1 else "%s:%s" % (app, pid)] = (app, kind, mine, [pid])
+        if launch:
+            launches.append(launch)
+
+    def look():
+        """The apps that are open now (somebody may have answered at the screen)."""
+        for key in [k for k, (app, kind, ws, pids) in still.items() if wait_closed(kw, app, kind, ws, pids, 0.1)]:
+            log("closed %s" % key)
+            del still[key]
+        return set(still)
+
+    while look():
+        chosen = remote.decide([dict(blocker(app, ws), app=key) for key, (app, _, ws, _) in still.items()], look)
+        if chosen is None:
+            log("cancelled from outside, or no answer")
+            remote.tell("reopening")
+            put_back(kw, st, launches)
+            return None
+        for key in chosen & set(still):
+            log("remote: ending %s as decided" % key)
+            end_app(still[key][3])
+    return launches
+
+
+def put_back(kw, st, launches):
+    """After a cancelled shutdown: start the closed apps again, with every
+    window in its place, like at login. An app started several times, of which
+    one is still open, is started once for each of the closed ones."""
+    open_now = {w["id"] for w in kw.windows()["windows"]}
+    gone = [w for w in st["wins"] if w["id"] not in open_now]
+    specs = []
+    for launch in launches:
+        app = launch["app"]
+        if not any(w["app"] == app and w["id"] in open_now for w in st["wins"]):
+            specs.append(launch)
+            continue
+        for pid in sorted({w["pid"] for w in gone if w["app"] == app}):
+            mine = [w for w in gone if w["app"] == app and w["pid"] == pid]
+            specs.append(launch_spec(app, app_kind(app), mine, st["konsole"], st["files"]))
+    if not specs:
+        return
+    apps = {w["app"] for w in gone}
+    log("putting back %d apps, %d windows" % (len(specs), len(gone)))
+    bring_back(kw, specs, gone, open_now, placement_for({"windows": gone}),
+               media_items=[m for m in st["media"] if m.get("app") in apps], sound=st["sound"],
+               pause_unknown=True, login=True)
+
+
+def blocker(app, wins):
+    """One app that stays open, for the question. With the window titles, since
+    unsaved work is lost if it is ended; not for browsers (private pages)."""
+    titles = [] if app in BROWSER_APPS else sorted({w.get("caption", "")[:60] for w in wins} - {""})
+    return {"app": app, "name": app_name(find_desktop(app, wins[0]) or app),
+            "why": "did not close, maybe it asks to save something" + (": " + ", ".join(titles) if titles else "")}
+
+
 def busy_message(busy):
     return ", ".join("%s in %s" % (prog, cwd) for cwd, prog in busy)
 
 
-def do_save(only=None):
+def do_save(only=None, yes=False, remote=None):
+    """Save the session and close the apps. yes: without the question on the
+    screen; remote: decisions about apps that stay open come from outside."""
     kw = KWin()
     st = snapshot(kw, only)
     apps = st["apps"]
-    if st["busy"]:
+    if st["busy"] and remote:
+        # nothing is closed yet: leaving it like this costs nothing
+        log("remote: programs running in Konsole: " + busy_message(st["busy"]))
+        if not remote.decide([{"app": "org.kde.konsole", "name": "Konsole",
+                               "why": "still running: " + busy_message(st["busy"])}]):
+            log("cancelled from outside, or no answer")
+            return None
+    elif st["busy"]:
         msg = busy_message(st["busy"])
         log("cancelled: programs running in Konsole: " + msg)
         notify("Shutdown cancelled", "Programs are still running in Konsole: %s. "
                "Finish or stop them, then try again." % msg, critical=True)
         return None
 
-    if CFG.get("confirm") == "yes" and only is None:
+    if CFG.get("confirm") == "yes" and only is None and not yes and not remote:
         names = ", ".join(sorted(app_name(find_desktop(a, apps[a][0]) or a) for a in apps)) or "no apps"
         r = subprocess.run(["kdialog", "--title", "Reopen windows", "--yesno",
                             "Close all apps, save the session and continue?\n\nOpen: %s" % names],
@@ -119,7 +206,16 @@ def do_save(only=None):
 
     if only is None:
         left = close_only_apps(kw, int(CFG.get("close_timeout")))
-        if left:
+        while left and remote:
+            shots = [w for w in kw.windows()["windows"] if w["app"] == left]
+            if not shots:
+                break
+            if not remote.decide([blocker(left, shots)]):
+                log("cancelled from outside, or no answer")
+                return None
+            end_app(user_pids(CLOSE_ONLY[left]))
+            left = close_only_apps(kw, int(CFG.get("close_timeout")))
+        if left and not remote:
             log("cancelled: %s did not close" % left)
             notify("Shutdown cancelled", "%s did not close (maybe a screenshot is not saved). "
                    "Close it yourself, then try again." % app_name(left), critical=True)
@@ -127,14 +223,20 @@ def do_save(only=None):
 
     notify("Saving session", "Closing %d apps…" % len(apps))
     log("saving: " + ", ".join("%s (%d)" % (a, len(ws)) for a, ws in apps.items()))
-    launches = close_apps(kw, apps, st["konsole"], st["files"])
-    if launches is None:
-        return None
-
     for w in st["wins"]:            # the pages of each browser window (matched by them after a restart)
         t = st["tabs"].get(w["id"])
         if t:
             w.update(urls=t["urls"], active=t["active"])
+        shown = st.get("details", {}).get(w["id"], {})
+        if shown.get("folders"):    # Dolphin brings back only the window closed last
+            w.update({k: shown[k] for k in ("folders", "split") if k in shown})
+    if remote:
+        launches = close_apps_remote(kw, st, remote)
+    else:
+        launches = close_apps(kw, apps, st["konsole"], st["files"], undo=lambda done: put_back(kw, st, done))
+    if launches is None:
+        return None
+
     state = {"saved": time.time(), "outputs": st["snap"]["outputs"], "screens": st["snap"]["screens"],
              "launch": launches, "windows": st["wins"], "media": st["media"], "sound": st["sound"]}
     write_json(STATE, state)
@@ -274,7 +376,9 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
     if muting and login:
         wait_for_quiet()          # let the login sound finish
     muted = mute_outputs() if muting else []
-    placer = None
+    placer, own = None, set()
+    if login:
+        launches, own = dolphin_windows(kw, launches, windows)
     try:
         relaunch(launches, kw)
         unmute_at = time.time() + seconds("mute_max")      # counted from when all apps are started
@@ -285,6 +389,7 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
         # put back, waiting, within seconds of its start)
         quiet_until = time.time() + min(watch, 12) if (unknown and launches) or waiting else 0
         placer = Placer(kw, {"windows": windows}, set(ignore_ids), move=move, strict_ids=strict_ids, fixed=fixed)
+        placer.force |= own
         end = time.time() + (timeout or int(CFG.get("restore_timeout")))
         while time.time() < end:
             if sound and set_sound_output(sound):
@@ -350,9 +455,33 @@ def bring_back(kw, launches, windows, ignore_ids, move, media_items=(), sound=No
 
 
 
+def dolphin_windows(kw, launches, windows):
+    """Dolphin itself brings back one window, and only when no other one is
+    open: with more, each is opened with its folders. Returns the launches and
+    the ids of these saved windows."""
+    from .dolphin import PREFIX
+    from .konsole import services
+    from .reopen import command
+    out, own = [], set()
+    for launch in launches:
+        app = launch["app"]
+        wins = [w for w in windows if w["app"] == app]
+        if app not in DOLPHIN or "cmd" in launch or not all(w.get("folders") for w in wins) or \
+                (len(wins) < 2 and not services(kw.bus, PREFIX)):
+            out.append(launch)
+        elif not own:                # (once: put_back has a launch for every process)
+            specs = [command(w, launch.get("desktop") or app) for w in wins]
+            if all(specs):
+                out += specs
+                own = {w["id"] for w in wins}
+            else:
+                out.append(launch)
+    return out, own
+
+
 def reopen_lost(kw, placer, launches, wait=30):
-    """Open again, with their pages, the browser windows the browser did not
-    restore itself, and place them."""
+    """Open again, with their pages or folders, the windows the browser or
+    Dolphin did not restore itself, and place them."""
     from .reopen import command
     lost = placer.lost()
     specs = []
@@ -364,10 +493,10 @@ def reopen_lost(kw, placer, launches, wait=30):
             placer.force.add(c.get("id"))
     if not specs:
         return
-    log("the browser did not restore %d window%s; opening %s again: %s" % (
+    log("%d window%s did not come back; opening %s again: %s" % (
         len(specs), "s" if len(specs) > 1 else "", "it" if len(specs) == 1 else "them",
         "; ".join(c["caption"][:40] for c in lost)))
-    progress("opening %d browser window%s again" % (len(specs), "s" if len(specs) > 1 else ""))
+    progress("opening %d window%s again" % (len(specs), "s" if len(specs) > 1 else ""))
     relaunch(specs, kw)
     end = time.time() + wait
     while time.time() < end and any(c in sum(placer.todo.values(), []) for c in lost):
@@ -483,8 +612,10 @@ class Placer:
                 continue
             cands = self.todo[w["app"]]
             self.seen[w["id"]] = self.seen.get(w["id"], 0) + 1
-            score, i = max((similar(strip_caption(w["caption"]), strip_caption(c["caption"])), i)
-                           for i, c in enumerate(cands))
+            # (same titles: windows opened again by this tool appear in order)
+            score, i = max(((similar(strip_caption(w["caption"]), strip_caption(c["caption"])), i)
+                            for i, c in enumerate(cands)),
+                           key=lambda m: (m[0], -m[1] if cands[m[1]].get("id") in self.force else m[1]))
             how, weak = "match %.2f" % score, score < 0.6
             if score < 0.6:
                 # A browser window whose front tab is not the saved one (Chrome
@@ -531,15 +662,16 @@ class Placer:
         """Saved windows no longer waited for: a browser restores all its
         windows at once, so the ones missing 8 s after its first one are not
         coming (measured 2026-11-26: 30 s were spent waiting for them and for
-        a video in one of them); they are opened again from their pages."""
+        a video in one of them); they are opened again from their pages. The
+        same for Dolphin, which restores only the window closed last."""
         now = time.time()
-        return [c for app, cands in self.todo.items() if app in BROWSER_APPS
+        return [c for app, cands in self.todo.items() if app in BROWSER_APPS | DOLPHIN
                 and now - self.first_seen.get(app, now) > seconds("browser_wait") for c in cands]
 
     def browser_until(self):
         """When the browsers' missing windows are given up (0: none waited for)."""
         times = [self.first_seen[app] + seconds("browser_wait") for app in self.todo
-                 if app in BROWSER_APPS and app in self.first_seen]
+                 if app in BROWSER_APPS | DOLPHIN and app in self.first_seen]
         return max(times) if times else 0
 
     def settle(self, general):
@@ -567,11 +699,15 @@ class Placer:
                 del self.front[wid]
 
     def lost(self):
-        """Saved browser windows that did not come back and whose pages are not
-        open anywhere: the browser lost them (it writes its session with a
-        delay, and a window opened shortly before the restart is missing)."""
+        """Saved Dolphin windows that did not come back, and saved browser
+        windows that did not and whose pages are not open anywhere: the
+        browser lost them (it writes its session with a delay, and a window
+        opened shortly before the restart is missing)."""
         out = []
         for app, cands in self.todo.items():
+            if app in DOLPHIN:
+                out += [c for c in cands if c.get("folders")]
+                continue
             if app not in CHROME_DIRS:       # (Firefox: its session file needs the profile)
                 continue
             open_now = [u for f in session_windows(app) for u in f["urls"]]

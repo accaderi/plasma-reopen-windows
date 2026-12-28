@@ -77,7 +77,7 @@ def all_saved():
 def fingerprint(p):
     """What counts as "changed": apps, and per window its place and content."""
     return sorted(json.dumps([w.get(k) for k in ("app", "caption", "output", "x", "y", "width", "height",
-                                                 "minimized", "urls", "active", "tabs", "folders", "folder",
+                                                 "minimized", "urls", "active", "tabs", "splits", "folders", "split", "folder",
                                                  "file")])
                   for w in p.get("windows", []))
 

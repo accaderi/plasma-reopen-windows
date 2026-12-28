@@ -29,7 +29,7 @@ UNDO = os.path.join(STATE_DIR, "undo.json")   # what was open before the last lo
 from .kwin import KWin
 from .media import mpris_players, same_video, similar
 from .reopen import can_reopen, command
-from .session import bring_back, busy_message, close_apps, snapshot, strip_caption, write_json
+from .session import bring_back, busy_message, close_apps, put_back, snapshot, strip_caption, write_json
 
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
                         "plasma-reopen-windows")
@@ -502,7 +502,8 @@ def reload(p, choices=None, ask=True, keep_undo=True, title=None):
         remember("reload", st)
     _, ids, _ = enabled(p)
     others = {app: ws for app, ws in st["apps"].items() if app not in ids}
-    if others and close_apps(kw, others, st["konsole"], st["files"], what="Reloading profile") is None:
+    if others and close_apps(kw, others, st["konsole"], st["files"], what="Reloading profile",
+                            undo=lambda done: put_back(kw, st, done)) is None:
         return False
     closed = sorted(app_name(find_desktop(a, ws[0]) or a) for a, ws in others.items())
     return apply(p, "unite", choices or {}, ask=False, keep_undo=False, closed=closed,

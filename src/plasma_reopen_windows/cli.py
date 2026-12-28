@@ -10,6 +10,9 @@ they were. This tool does it the other way round:
             each app *as a whole* so it saves all its windows, and write
             ~/.local/state/plasma-reopen-windows/session.json
   shutdown  save, then shut down through Plasma
+            --yes: without the question before closing all apps
+            --remote DIR: also without anybody at the screen; the apps that stay
+            open are listed in DIR/state.json, decisions come in DIR/answer.json
   reboot    save, then restart through Plasma
   update    download the system updates (PackageKit), save, then restart; the
             updates are installed during the restart (offline update)
@@ -318,6 +321,33 @@ def widget_status():
             "last": last}
 
 
+def leave(cmd, args):
+    """shutdown / reboot [--yes] [--remote DIR]"""
+    yes, folder = False, None
+    args = list(args)
+    while args:
+        a = args.pop(0)
+        if a == "--yes":
+            yes = True
+        elif a == "--remote" and args:
+            folder = args.pop(0)
+        else:
+            sys.exit("usage: plasma-reopen-windows %s [--yes] [--remote DIR]" % cmd)
+    if not folder:
+        if do_save(yes=yes) is not None:
+            power(cmd)
+        return
+    from .remote import Remote
+    remote = Remote(folder)
+    try:
+        if do_save(remote=remote) is not None:
+            power(cmd)
+            remote.tell("off")
+    finally:
+        if remote.last != "off":
+            remote.tell("cancelled")
+
+
 def main():
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, stopped)
@@ -341,8 +371,7 @@ def main():
             log("could not keep the settings app above: %s" % e)
     try:
         if cmd in ("shutdown", "reboot"):
-            if do_save() is not None:
-                power(cmd)
+            leave(cmd, sys.argv[2:])
         elif cmd == "update":
             from .updates import do_update
             do_update()

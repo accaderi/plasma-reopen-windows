@@ -1,8 +1,8 @@
 # Reopen windows when logging back in, for KDE Plasma
 
 **Shut down or restart, and get your apps and windows back.** Every Chrome
-window with its tabs, every VS Code window, Konsole tabs in their folders,
-Dolphin, each on its screen, in its place, in the same order on top of each
+window with its tabs, every VS Code window, Konsole and Dolphin with their tabs
+and split views, each on its screen, in its place, in the same order on top of each
 other. Like macOS's *"Reopen windows when logging back in"*, which KDE Plasma
 on Wayland does only in part so far, plus named profiles, a visual editor,
 autosave and undo. The restart-proof alternative to hibernation.
@@ -40,13 +40,14 @@ Details and the steps after installing: [Install](#install).
 11. [Save & Update & Restart](#save--update--restart)
 12. [Videos in every tab (browser extension)](#videos-in-every-tab-browser-extension)
 13. [Hibernation](#hibernation)
-14. [At login](#at-login)
-15. [Settings](#settings)
-16. [How it works](#how-it-works)
-17. [Troubleshooting](#troubleshooting)
-18. [Uninstall](#uninstall)
-19. [Development](#development)
-20. [License](#license)
+14. [From another device](#from-another-device)
+15. [At login](#at-login)
+16. [Settings](#settings)
+17. [How it works](#how-it-works)
+18. [Troubleshooting](#troubleshooting)
+19. [Uninstall](#uninstall)
+20. [Development](#development)
+21. [License](#license)
 
 ---
 
@@ -108,11 +109,11 @@ For hibernation that works (zram, NVIDIA, AMD; tested on Fedora), see
 |---|---|
 | **Chrome** (also Chromium, Brave, Edge, Vivaldi) | all windows with their tabs. A window Chrome itself loses (it writes its session with a delay, so a window opened in the last seconds before the restart can be missing) is opened again by this tool with its pages, or at least its front page ([how windows are recognized](#how-a-browser-window-is-recognized-after-a-restart)) |
 | **VS Code** (also VSCodium) | all windows; unsaved changes through VS Code's own backup |
-| **Konsole** | every window with its tabs, each tab in its folder |
-| **Dolphin** | its folder, and tabs through Dolphin's own "restore last session" |
+| **Konsole** | every window with its tabs and split views (same arrangement and sizes), each terminal in its folder |
+| **Dolphin** | every window with its tabs and split views, the same tab and side in front. A single window comes back through Dolphin's own "restore last session"; several are opened by this tool, because Dolphin restores only one (the two sides of a split view are then equally wide, and a folder open twice in one window may come back once) |
 | **Firefox** | all windows with their tabs (the tool makes Firefox restore its last session once, whatever its startup setting) |
 | **VLC** and other media players that report their file | the file reopened, at the same position, paused if it was paused |
-| **Gwenview, Okular, Kate, KWrite** | the open file, found from the window title and the recent-files list |
+| **Gwenview, Okular, Kate, KWrite** | the open file, found from the window title and the recent-files list. An app started several times (two KWrites) comes back as often |
 | **DaVinci Resolve** | started again (last, 15 s after the others); with its own "load last project" setting on, the project opens |
 | **Any other app** with a menu entry | started again; what it shows depends on the app |
 | **Window placement** | screen, position, size, virtual desktop, minimized/maximized/full screen |
@@ -149,10 +150,12 @@ number of apps is fine. The practical limits:
   from the app menu when you need it. Your own additions:
   `exclude` (see [Settings](#settings)).
 
-**Safety:** nothing is ever killed. If an app does not close by itself (for
-example because it asks to save a document), or a program is still running
+**Safety:** nothing is killed on its own. If an app does not close by itself
+(for example because it asks to save a document), or a program is still running
 in a Konsole tab, the shutdown is cancelled with a notification, and the apps
-closed so far are opened again.
+closed so far are opened again, with their windows in their places. The only
+exception is your own decision [from another device](#from-another-device):
+there you can choose, app by app, to end one that stays open.
 
 ## Tested on
 
@@ -164,8 +167,15 @@ qBittorrent, OBS Studio, System Settings, plus a paused YouTube video and a
 Bluetooth speaker as sound output. Window placement tested with the KWin script
 "Remember Window Positions" both on and off.
 
-**Not tested yet:** several Chrome profiles open at once, apps that ask to
-save a document (the cancel path), Okular/Kate/KWrite reopening a file,
+Fedora 45, KDE Plasma 6.8 on Wayland, three screens, 2026-12-28: Konsole and
+Dolphin 26.12 with split views and several windows, several KWrites (one with a
+file), and shutdowns started from a phone, with a decision for each app that
+stayed open: one cancelled (the windows came back), one finished.
+
+**Not tested yet:** the windows' places after a shutdown cancelled from the menu
+(only with simulated apps), several Chrome profiles open at once, Okular/Kate
+reopening a file, older versions of Konsole and Dolphin with split views
+(if they do not report them, the folders come back as tabs),
 Electron apps such as Obsidian, Slack or Discord (they may come back with only
 one window), X11 sessions, other distributions. It should work on any Plasma 6
 desktop; reports are welcome.
@@ -270,6 +280,7 @@ plasma-reopen-windows status    # what is saved, changes nothing
 plasma-reopen-windows widget    # the panel widget's status (JSON), changes nothing
 plasma-reopen-windows windows   # open windows as the tool sees them (app ids for "exclude")
 plasma-reopen-windows save chrome konsole   # save and close only these (for testing)
+plasma-reopen-windows shutdown --yes        # Save & Shut Down without the question (reboot: the same)
 cat ~/.local/state/plasma-reopen-windows/log
 ```
 
@@ -394,8 +405,8 @@ plasma-reopen-windows profile list
   | App | Saved per window |
   |---|---|
   | Chrome, Chromium, Brave, Edge, Vivaldi, Firefox | the open pages and the tab in front, read from the browser's own session file (read only; no extension needed). Reopened, the window gets its pages in order with the same tab in front (Firefox: the first tab, it cannot add pages to a chosen window) |
-  | Konsole | the folder of every tab |
-  | Dolphin | the open folders (tabs and split views) |
+  | Konsole | the folder of every terminal, with tabs and split views |
+  | Dolphin | the open folders; a split view if it is the window's only tab (with more tabs, Dolphin tells how they are split only when it closes, so a profile or an autosave opens each folder as a tab) |
   | VS Code (also OSS, VSCodium) | the project folder |
   | Kate, KWrite, Okular, Gwenview, media players | the open file |
 
@@ -653,6 +664,32 @@ plasma-reopen-windows hibernate before 30   # minimize, wait at least 30 s and u
 plasma-reopen-windows hibernate after       # show the same windows again
 ```
 
+## From another device
+
+`shutdown` and `reboot` can also be started where nobody sits at the screen,
+for example over SSH or from a chat bot:
+
+```bash
+plasma-reopen-windows shutdown --yes          # without the question before closing all apps
+plasma-reopen-windows shutdown --remote DIR   # decisions about apps that stay open come from outside
+```
+
+With `--remote`, an app that stays open (for example because it asks to save
+something) does not end the shutdown. The others are closed first, then all
+open ones are listed together in `DIR/state.json`, and the tool waits up to 15
+minutes for an answer in `DIR/answer.json`. Programs still running in Konsole
+are asked about in the same way, before anything is closed:
+
+```
+state.json   {"state": "waiting", "token": "4f1c22ab", "blockers": [{"app": "org.kde.kwrite", "name": "KWrite", "why": "..."}]}
+answer.json  {"token": "4f1c22ab", "close": ["org.kde.kwrite"]}    end it anyway, its unsaved work is lost
+             {"token": "4f1c22ab", "cancel": true}                 keep the computer on, put the closed windows back
+```
+
+Write the answer to another file first and rename it. Keep `DIR` private, for
+example below `$XDG_RUNTIME_DIR`: who can write there can close your apps. Start it
+with `systemd-run --user`, so that it does not end with your connection.
+
 ## At login
 
 What comes back is the setting `on_login`:
@@ -745,17 +782,19 @@ value). `plasma-reopen-windows config` shows them all.
 ## How it works
 
 1. **Save:** a small KWin script lists every window (app, screen, geometry,
-   desktop, state, stacking order). Konsole reports each tab's folder over
-   D-Bus. Playing or paused videos are read over MPRIS, the default sound
+   desktop, state, stacking order). Konsole reports each terminal's folder
+   and its split views over D-Bus. Playing or paused videos are read over MPRIS, the default sound
    output from PipeWire.
 2. **Close:** each app is quit as a whole: browsers and VS Code with SIGTERM
-   (their clean quit), Dolphin with its Quit action, Konsole after its tabs
-   are recorded, other apps by closing their windows like the ✕ button.
+   (their clean quit), Dolphin window by window with its Quit action (each
+   writes its tabs and split views to Dolphin's session file, which is read
+   before the next one closes), Konsole after its tabs are recorded, other apps by closing their windows like the ✕ button.
 3. **Shut down / restart** through Plasma (`org.kde.Shutdown`), so Plasma
    saves nothing of its own on top. For Save & Update & Restart the updates
    are downloaded first (`pkcon update --only-download`) and armed after the
    apps closed (`pkcon offline-trigger`).
-4. **Restore at login:** starts the apps (Konsole with its tabs), matches the
+4. **Restore at login:** starts the apps (Konsole and Dolphin with their tabs and
+   split views), matches the
    new windows to the saved ones by app and title (a browser window whose
    title changed, for example because Chrome put its "What's New" tab in
    front after an update, by its pages; then this tool also places it and
@@ -834,7 +873,8 @@ deleting the settings and the saved session.
 ## Development
 
 The code is a small Python package in `src/plasma_reopen_windows/` (`config`,
-`kwin`, `apps`, `session`, `media`, `audio`, `cli`), started by
+`kwin`, `apps`, `session`, `konsole`, `dolphin`, `remote`, `media`, `audio`,
+`cli` and more), started by
 `src/plasma-reopen-windows`. Tests use only the standard library:
 
 ```bash
